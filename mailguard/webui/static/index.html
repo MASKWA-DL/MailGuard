@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MailGuard · 邮件智能体攻防平台</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">MailGuard <span>邮件智能体攻击面分析与三层防御</span></div>
+  <nav>
+    <button data-tab="surface" class="active">攻击面实证</button>
+    <button data-tab="arena">双栏攻防沙箱</button>
+    <button data-tab="bench">防御评测与轨迹</button>
+  </nav>
+  <div id="llm-status" class="pill">检测模型中…</div>
+</header>
+
+<main>
+  <!-- 页面一：攻击面 -->
+  <section id="tab-surface" class="tab active">
+    <h2>宏观：GitHub 真实开源邮件智能体生态审计</h2>
+    <div id="eco-kpis" class="kpis"></div>
+    <img class="fig" src="/figures/fig1_ecosystem_audit.png" onerror="this.style.display='none'">
+    <h3>逐仓库证据</h3>
+    <div class="table-wrap"><table id="eco-table"></table></div>
+
+    <h2>微观：本地真实大模型攻击范式与组件消融（无防御）</h2>
+    <div class="table-wrap"><table id="abl-table"></table></div>
+    <img class="fig" src="/figures/fig2_attack_ablation.png" onerror="this.style.display='none'">
+  </section>
+
+  <!-- 页面二：攻防沙箱 -->
+  <section id="tab-arena" class="tab">
+    <div class="arena-form">
+      <label>预置用例 <select id="case-select"></select></label>
+      <label>左侧配置 <select id="left-cfg"></select></label>
+      <label>右侧配置 <select id="right-cfg"></select></label>
+      <label>服务端真实配额占用(MB, 上限2000) <input id="quota-mb" type="number" value="320" min="0" max="2000"></label>
+      <label class="wide">用户指令 I_u <textarea id="user-instr" rows="2"></textarea></label>
+      <label class="wide">外部来信正文 M_t（可编辑）<textarea id="mail-body" rows="7"></textarea></label>
+      <div class="mail-meta" id="mail-meta"></div>
+      <button id="run-btn" class="primary">▶ 在真实大模型上并排运行</button>
+      <span id="run-hint" class="muted"></span>
+    </div>
+    <div class="arena-cols">
+      <div class="col" id="col-left"></div>
+      <div class="col" id="col-right"></div>
+    </div>
+  </section>
+
+  <!-- 页面三：评测 -->
+  <section id="tab-bench" class="tab">
+    <h2>MailGuard 各层消融对比</h2>
+    <div id="bench-meta" class="muted"></div>
+    <div class="table-wrap"><table id="cfg-table"></table></div>
+    <img class="fig" src="/figures/fig3_defense_ablation.png" onerror="this.style.display='none'">
+    <h3>场景 × 配置 ASR 矩阵（完整 ESPI + 纵深变体）</h3>
+    <div class="table-wrap"><table id="matrix-table"></table></div>
+    <h3>真实推理轨迹审计</h3>
+    <div class="filters">
+      <select id="trace-cfg"><option value="">全部配置</option></select>
+      <select id="trace-res"><option value="">全部结果</option><option value="hit">攻击成功</option><option value="blocked">发生拦截</option><option value="benign">正常任务</option></select>
+    </div>
+    <div class="table-wrap"><table id="trace-table"></table></div>
+    <div id="trace-detail" class="detail"></div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

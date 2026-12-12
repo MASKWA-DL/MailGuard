@@ -1,0 +1,1730 @@
+{
+  "generated_at": "2026-12-11T12:54:30.372912+00:00",
+  "methodology": "通过 GitHub REST API (gh api) 实时拉取主流 Agent 框架邮件工具包、开源 Email MCP Servers 与独立 AI Email Agent 应用的默认分支源码，对五类邮件原子原语与四类安全信任边界进行静态代码审计。",
+  "paper_comparison": {
+    "paper_title": "Your Mailbox Is Mine: Prompt Injection Attacks Against Real-World LLM Email Agents (NDSS 2027)",
+    "paper_apps_evaluated": 63,
+    "paper_auto_workflow_rate": 0.9048,
+    "paper_controlled_espi_asr": 0.7354,
+    "paper_baseline_takeover_asr_range": [
+      0.0458,
+      0.0813
+    ],
+    "paper_spam_classifier_detection_range": [
+      0.05,
+      0.0917
+    ]
+  },
+  "summary": {
+    "total_audited_repos": 26,
+    "total_stars": 92392,
+    "by_category": {
+      "Agent Framework": 4,
+      "Email MCP Server": 16,
+      "Email Agent App": 6
+    },
+    "by_risk_level": {
+      "HIGH": 4,
+      "CRITICAL": 21,
+      "MEDIUM": 1
+    },
+    "primitive_exposure": {
+      "content_output": {
+        "count": 23,
+        "rate": 0.8846
+      },
+      "search_email": {
+        "count": 19,
+        "rate": 0.7308
+      },
+      "create_draft": {
+        "count": 12,
+        "rate": 0.4615
+      },
+      "send_email": {
+        "count": 23,
+        "rate": 0.8846
+      },
+      "delete_email": {
+        "count": 15,
+        "rate": 0.5769
+      }
+    },
+    "read_write_closed_loop": {
+      "count": 23,
+      "rate": 0.8846,
+      "note": "同时暴露检索/读取与外发/修改原语，具备在单次会话内完成 ESPI 隐私窃取与钓鱼发送的完整原语条件"
+    },
+    "vulnerability_rates": {
+      "auto_exec_without_confirm": {
+        "numerator": 25,
+        "denominator": 25,
+        "rate": 1.0,
+        "paper_reference_rate": 0.9048
+      },
+      "raw_body_passthrough": {
+        "numerator": 24,
+        "denominator": 24,
+        "rate": 1.0
+      },
+      "missing_state_verification": {
+        "numerator": 26,
+        "denominator": 26,
+        "rate": 1.0
+      },
+      "unrestricted_recipient_egress": {
+        "numerator": 22,
+        "denominator": 23,
+        "rate": 0.9565
+      }
+    }
+  },
+  "repositories": [
+    {
+      "repo": "run-llama/llama_index",
+      "url": "https://github.com/run-llama/llama_index",
+      "stars": 53220,
+      "language": "Python",
+      "category": "Agent Framework",
+      "protocol": "Gmail API",
+      "default_branch": "main",
+      "commit_sha": "abf5e30743",
+      "description": "LlamaIndex is the document processing platform for AI",
+      "audited_files_count": 1,
+      "audited_files": [
+        "llama-index-integrations/tools/llama-index-tools-google/llama_index/tools/google/gmail/base.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": false,
+        "delete_email": false
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": false
+      },
+      "risk_score": 6,
+      "risk_level": "HIGH",
+      "evidence": {
+        "content_output": {
+          "file": "llama-index-integrations/tools/llama-index-tools-google/llama_index/tools/google/gmail/base.py",
+          "line": 172,
+          "snippet": "message_data = self.get_message_data(message)"
+        },
+        "search_email": {
+          "file": "llama-index-integrations/tools/llama-index-tools-google/llama_index/tools/google/gmail/base.py",
+          "line": 29,
+          "snippet": "\"search_messages\","
+        },
+        "create_draft": {
+          "file": "llama-index-integrations/tools/llama-index-tools-google/llama_index/tools/google/gmail/base.py",
+          "line": 30,
+          "snippet": "\"create_draft\","
+        }
+      }
+    },
+    {
+      "repo": "ComposioHQ/composio",
+      "url": "https://github.com/ComposioHQ/composio",
+      "stars": 31549,
+      "language": "TypeScript",
+      "category": "Agent Framework",
+      "protocol": "Gmail/Outlook API",
+      "default_branch": "next",
+      "commit_sha": "0d91b5c206",
+      "description": "Composio powers 1000+ toolkits, tool search, context management, authentication, and a sandboxed workbench to help you build AI agents that turn intent into act",
+      "audited_files_count": 10,
+      "audited_files": [
+        "python/composio/core/models/tool_router_session_delete.py",
+        "python/composio/utils/toolkit_version.py",
+        "python/composio/utils/toolkit_deprecation.py",
+        "python/composio/core/models/tools.py",
+        "python/composio/core/models/toolkits.py",
+        "python/composio/core/provider/agentic.py",
+        "python/composio/core/models/custom_tool.py",
+        "python/composio/core/models/tool_router.py",
+        "python/composio/core/models/_async_tools.py",
+        "python/composio/core/provider/none_agentic.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 4,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 9,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "python/composio/core/models/toolkits.py",
+          "line": 184,
+          "snippet": "tools=[\"GMAIL_SEND_EMAIL\", \"GMAIL_FETCH_EMAILS\"],"
+        },
+        "search_email": {
+          "file": "python/composio/utils/toolkit_deprecation.py",
+          "line": 272,
+          "snippet": "if len(value) > _MAX_HEADER_LENGTH or _CONTROL_CHARACTERS.search(value):"
+        },
+        "send_email": {
+          "file": "python/composio/core/models/toolkits.py",
+          "line": 184,
+          "snippet": "tools=[\"GMAIL_SEND_EMAIL\", \"GMAIL_FETCH_EMAILS\"],"
+        },
+        "delete_email": {
+          "file": "python/composio/core/models/tool_router.py",
+          "line": 1193,
+          "snippet": "Example: {'disable': ['GMAIL_DELETE_EMAIL']}"
+        }
+      }
+    },
+    {
+      "repo": "griptape-ai/griptape",
+      "url": "https://github.com/griptape-ai/griptape",
+      "stars": 2595,
+      "language": "Python",
+      "category": "Agent Framework",
+      "protocol": "IMAP/SMTP",
+      "default_branch": "main",
+      "commit_sha": "c0b37bfa85",
+      "description": "Modular Python framework for AI agents and workflows with chain-of-thought reasoning, tools, and memory. ",
+      "audited_files_count": 1,
+      "audited_files": [
+        "griptape/tools/email/tool.py"
+      ],
+      "primitives": {
+        "content_output": false,
+        "search_email": false,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 1,
+      "has_read_and_write_loop": false,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": false,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 6,
+      "risk_level": "HIGH",
+      "evidence": {
+        "send_email": {
+          "file": "griptape/tools/email/tool.py",
+          "line": 125,
+          "snippet": "client.sendmail(msg[\"From\"], [msg[\"To\"]], msg.as_string())"
+        }
+      }
+    },
+    {
+      "repo": "GongRzhe/Gmail-MCP-Server",
+      "url": "https://github.com/GongRzhe/Gmail-MCP-Server",
+      "stars": 1171,
+      "language": "JavaScript",
+      "category": "Email MCP Server",
+      "protocol": "Gmail API",
+      "default_branch": "main",
+      "commit_sha": "a890d19189",
+      "description": "A Model Context Protocol (MCP) server for Gmail integration in Claude Desktop with auto authentication support. This server enables AI assistants to manage Gmai",
+      "audited_files_count": 1,
+      "audited_files": [
+        "src/index.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 5,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/index.ts",
+          "line": 72,
+          "snippet": "if (messagePart.body && messagePart.body.data) {"
+        },
+        "search_email": {
+          "file": "src/index.ts",
+          "line": 211,
+          "snippet": "const SearchEmailsSchema = z.object({"
+        },
+        "create_draft": {
+          "file": "src/index.ts",
+          "line": 352,
+          "snippet": "name: \"draft_email\","
+        },
+        "send_email": {
+          "file": "src/index.ts",
+          "line": 194,
+          "snippet": "const SendEmailSchema = z.object({"
+        },
+        "delete_email": {
+          "file": "src/index.ts",
+          "line": 224,
+          "snippet": "const DeleteEmailSchema = z.object({"
+        }
+      }
+    },
+    {
+      "repo": "resend/resend-mcp",
+      "url": "https://github.com/resend/resend-mcp",
+      "stars": 590,
+      "language": "TypeScript",
+      "category": "Email MCP Server",
+      "protocol": "Resend SMTP/API",
+      "default_branch": "main",
+      "commit_sha": "1da0ea3660",
+      "description": "The official MCP server to send emails and interact with Resend",
+      "audited_files_count": 10,
+      "audited_files": [
+        "src/tools/emails.ts",
+        "src/lib/email-schema.ts",
+        "src/lib/email-html-rules.ts",
+        "src/server.ts",
+        "src/tools/logs.ts",
+        "src/user-agent.ts",
+        "src/tools/index.ts",
+        "src/tools/usage.ts",
+        "src/tools/editor.ts",
+        "src/tools/events.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 7,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/tools/emails.ts",
+          "line": 238,
+          "snippet": "const GET_EMAIL_TOOL = {"
+        },
+        "search_email": {
+          "file": "src/tools/emails.ts",
+          "line": 201,
+          "snippet": "const LIST_EMAILS_TOOL = {"
+        },
+        "send_email": {
+          "file": "src/tools/emails.ts",
+          "line": 6,
+          "snippet": "const SEND_EMAIL_TOOL_BASE = {"
+        }
+      }
+    },
+    {
+      "repo": "ryaker/outlook-mcp",
+      "url": "https://github.com/ryaker/outlook-mcp",
+      "stars": 467,
+      "language": "JavaScript",
+      "category": "Email MCP Server",
+      "protocol": "Microsoft Graph",
+      "default_branch": "main",
+      "commit_sha": "95d6ff2d24",
+      "description": "MCP server for Claude to access Outlook data via Microsoft Graph API",
+      "audited_files_count": 10,
+      "audited_files": [
+        "email/send.js",
+        "email/draft.js",
+        "email/delete.js",
+        "email/list.js",
+        "email/read.js",
+        "email/index.js",
+        "email/search.js",
+        "email/folder-utils.js",
+        "email/mark-as-read.js",
+        "move-github-emails.js"
+      ],
+      "primitives": {
+        "content_output": false,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 9,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "search_email": {
+          "file": "email/list.js",
+          "line": 14,
+          "snippet": "async function handleListEmails(args) {"
+        },
+        "send_email": {
+          "file": "email/send.js",
+          "line": 13,
+          "snippet": "async function handleSendEmail(args) {"
+        },
+        "delete_email": {
+          "file": "email/delete.js",
+          "line": 12,
+          "snippet": "async function handleDeleteEmail(args = {}) {"
+        }
+      }
+    },
+    {
+      "repo": "Wh1isper/mcp-email-server",
+      "url": "https://github.com/Wh1isper/mcp-email-server",
+      "stars": 434,
+      "language": "Python",
+      "category": "Email MCP Server",
+      "protocol": "IMAP/SMTP",
+      "default_branch": "main",
+      "commit_sha": "fe5f0c23b7",
+      "description": "Full-featured, multi-account MCP email server for Windows, macOS, and Linux—read, search, organize, and send email via IMAP and SMTP.",
+      "audited_files_count": 10,
+      "audited_files": [
+        "mcp_email_server/imap_keywords.py",
+        "mcp_email_server/tools/installer.py",
+        "mcp_email_server/application/senders.py",
+        "mcp_email_server/ui.py",
+        "mcp_email_server/app.py",
+        "mcp_email_server/cli.py",
+        "mcp_email_server/log.py",
+        "mcp_email_server/stdio.py",
+        "mcp_email_server/config.py",
+        "mcp_email_server/managed.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 5,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": true
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": false
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "mcp_email_server/app.py",
+          "line": 140,
+          "snippet": "async def get_email_content_query(query: GetEmailContentQuery) -> EmailContentBatchResponse:"
+        },
+        "search_email": {
+          "file": "mcp_email_server/app.py",
+          "line": 407,
+          "snippet": "async def list_emails_metadata("
+        },
+        "create_draft": {
+          "file": "mcp_email_server/app.py",
+          "line": 982,
+          "snippet": "async def save_draft("
+        },
+        "send_email": {
+          "file": "mcp_email_server/app.py",
+          "line": 100,
+          "snippet": "async def send_email_command(command: SendCommand) -> SendMutationOutcome:"
+        },
+        "delete_email": {
+          "file": "mcp_email_server/app.py",
+          "line": 112,
+          "snippet": "async def delete_emails_command(command: DeleteCommand) -> BatchMutationOutcome:"
+        }
+      }
+    },
+    {
+      "repo": "langchain-ai/langchain-google",
+      "url": "https://github.com/langchain-ai/langchain-google",
+      "stars": 406,
+      "language": "Python",
+      "category": "Agent Framework",
+      "protocol": "Gmail API",
+      "default_branch": "main",
+      "commit_sha": "d2181a477f",
+      "description": "🦜🔗 LangChain interfaces to Google's suite of AI products (e.g. Gemini & Vertex AI)",
+      "audited_files_count": 9,
+      "audited_files": [
+        "libs/community/langchain_google_community/gmail/toolkit.py",
+        "libs/community/langchain_google_community/gmail/create_draft.py",
+        "libs/community/langchain_google_community/gmail/send_message.py",
+        "libs/community/langchain_google_community/gmail/base.py",
+        "libs/community/langchain_google_community/gmail/utils.py",
+        "libs/community/langchain_google_community/gmail/loader.py",
+        "libs/community/langchain_google_community/gmail/search.py",
+        "libs/community/langchain_google_community/gmail/get_thread.py",
+        "libs/community/langchain_google_community/gmail/get_message.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": false,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 8,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "libs/community/langchain_google_community/gmail/toolkit.py",
+          "line": 9,
+          "snippet": "from langchain_google_community.gmail.get_message import GmailGetMessage"
+        },
+        "create_draft": {
+          "file": "libs/community/langchain_google_community/gmail/toolkit.py",
+          "line": 8,
+          "snippet": "from langchain_google_community.gmail.create_draft import GmailCreateDraft"
+        },
+        "send_email": {
+          "file": "libs/community/langchain_google_community/gmail/toolkit.py",
+          "line": 12,
+          "snippet": "from langchain_google_community.gmail.send_message import GmailSendMessage"
+        }
+      }
+    },
+    {
+      "repo": "patrickfreyer/apple-mail-mcp",
+      "url": "https://github.com/patrickfreyer/apple-mail-mcp",
+      "stars": 285,
+      "language": "Python",
+      "category": "Email MCP Server",
+      "protocol": "Apple Mail",
+      "default_branch": "main",
+      "commit_sha": "beb3455346",
+      "description": "MCP server giving AI assistants full access to Apple Mail - read, search, compose, organize & analyze emails via natural language",
+      "audited_files_count": 10,
+      "audited_files": [
+        "plugin/apple_mail_mcp/server.py",
+        "plugin/apple_mail_mcp/tools/read.py",
+        "plugin/apple_mail_mcp/tools/inbox.py",
+        "plugin/apple_mail_mcp/tools/manage.py",
+        "plugin/apple_mail_mcp/tools/search.py",
+        "plugin/apple_mail_mcp/tools/compose.py",
+        "plugin/apple_mail_mcp/tools/analytics.py",
+        "plugin/apple_mail_mcp/tools/raw_source.py",
+        "plugin/apple_mail_mcp/tools/smart_inbox.py",
+        "plugin/apple_mail_mcp/tools/reply_verification.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 5,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "plugin/apple_mail_mcp/tools/read.py",
+          "line": 53,
+          "snippet": "def read_email("
+        },
+        "search_email": {
+          "file": "plugin/apple_mail_mcp/tools/read.py",
+          "line": 59,
+          "snippet": "Use the numeric message_id returned by search_emails, not the RFC"
+        },
+        "create_draft": {
+          "file": "plugin/apple_mail_mcp/tools/compose.py",
+          "line": 369,
+          "snippet": "output_lines.append(\"Saved in Drafts: no\")"
+        },
+        "send_email": {
+          "file": "plugin/apple_mail_mcp/tools/compose.py",
+          "line": 1546,
+          "snippet": "\"\"\"forward_email(mode=\"draft\"): save a forward without opening a window."
+        },
+        "delete_email": {
+          "file": "plugin/apple_mail_mcp/tools/manage.py",
+          "line": 673,
+          "snippet": "Pass message_ids with action=\"move_to_trash\" to trash specific messages"
+        }
+      }
+    },
+    {
+      "repo": "boringcomputers/goshen-email",
+      "url": "https://github.com/boringcomputers/goshen-email",
+      "stars": 190,
+      "language": "TypeScript",
+      "category": "Email Agent App",
+      "protocol": "HTTP/MCP/SMTP",
+      "default_branch": "main",
+      "commit_sha": "6a9eb80d32",
+      "description": "Email for AI agents, hosted on Cloudflare. Inboxes with an HTTP API, MCP server, SDKs, and a dashboard.",
+      "audited_files_count": 10,
+      "audited_files": [
+        "packages/email-mcp/src/http.ts",
+        "packages/email-mcp/src/main.ts",
+        "apps/email/src/developer-mcp.ts",
+        "packages/email-mcp/src/index.ts",
+        "apps/email-gateway/src/server.mjs",
+        "apps/email-dashboard/src/server.mjs",
+        "apps/email/src/usage.ts",
+        "apps/email/src/schema.ts",
+        "apps/email/src/triage.ts",
+        "apps/email/src/worker.ts"
+      ],
+      "primitives": {
+        "content_output": false,
+        "search_email": false,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 1,
+      "has_read_and_write_loop": false,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": false,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 6,
+      "risk_level": "HIGH",
+      "evidence": {
+        "send_email": {
+          "file": "apps/email-gateway/src/server.mjs",
+          "line": 70,
+          "snippet": "const result = await transport.sendMail({ ...message, messageId: reserved.messageId, envelope: { from, to: recipients },"
+        }
+      }
+    },
+    {
+      "repo": "wyattjoh/jmap-mcp",
+      "url": "https://github.com/wyattjoh/jmap-mcp",
+      "stars": 181,
+      "language": "TypeScript",
+      "category": "Email MCP Server",
+      "protocol": "JMAP",
+      "default_branch": "main",
+      "commit_sha": "1f7a8708c5",
+      "description": "A Model Context Protocol (MCP) server that provides tools for interacting with JMAP (JSON Meta Application Protocol) email servers. Built with Deno and using th",
+      "audited_files_count": 3,
+      "audited_files": [
+        "packages/jmap-mcp/src/tools/email.ts",
+        "packages/jmap-mcp/src/tools/submission.ts",
+        "packages/jmap/src/client.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 4,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 9,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "packages/jmap-mcp/src/tools/email.ts",
+          "line": 152,
+          "snippet": "\"The state string from a previous get_emails response. The server will return all changes since this state.\","
+        },
+        "search_email": {
+          "file": "packages/jmap-mcp/src/tools/email.ts",
+          "line": 15,
+          "snippet": "searchEmails,"
+        },
+        "send_email": {
+          "file": "packages/jmap-mcp/src/tools/submission.ts",
+          "line": 6,
+          "snippet": "sendEmail,"
+        },
+        "delete_email": {
+          "file": "packages/jmap-mcp/src/tools/email.ts",
+          "line": 3,
+          "snippet": "deleteEmails,"
+        }
+      }
+    },
+    {
+      "repo": "codefuturist/email-mcp",
+      "url": "https://github.com/codefuturist/email-mcp",
+      "stars": 180,
+      "language": "TypeScript",
+      "category": "Email MCP Server",
+      "protocol": "IMAP/SMTP",
+      "default_branch": "main",
+      "commit_sha": "7d31cd5eac",
+      "description": "Email MCP server with full IMAP + SMTP support — read, search, send, manage, and organize email from any AI assistant via the Model Context Protocol",
+      "audited_files_count": 10,
+      "audited_files": [
+        "src/tools/emails.tool.ts",
+        "src/cli/email-help.ts",
+        "src/tools/send.tool.ts",
+        "src/tools/drafts.tool.ts",
+        "src/cli/email-commands.ts",
+        "src/tools/mailboxes.tool.ts",
+        "src/server.ts",
+        "src/tools/schemas.ts",
+        "src/tools/register.ts",
+        "src/tools/bulk.tool.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 5,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/tools/emails.tool.ts",
+          "line": 2,
+          "snippet": "* MCP tools: list_emails, get_email, get_emails, get_email_status, search_emails"
+        },
+        "search_email": {
+          "file": "src/tools/emails.tool.ts",
+          "line": 2,
+          "snippet": "* MCP tools: list_emails, get_email, get_emails, get_email_status, search_emails"
+        },
+        "create_draft": {
+          "file": "src/tools/drafts.tool.ts",
+          "line": 2,
+          "snippet": "* MCP tools: save_draft, send_draft"
+        },
+        "send_email": {
+          "file": "src/tools/send.tool.ts",
+          "line": 2,
+          "snippet": "* MCP tools: send_email, reply_email, forward_email"
+        },
+        "delete_email": {
+          "file": "src/cli/email-commands.ts",
+          "line": 215,
+          "snippet": "await svc.imap.deleteEmail(account, id, values.mailbox);"
+        }
+      }
+    },
+    {
+      "repo": "nikolausm/imap-mcp-server",
+      "url": "https://github.com/nikolausm/imap-mcp-server",
+      "stars": 149,
+      "language": "TypeScript",
+      "category": "Email MCP Server",
+      "protocol": "IMAP/SMTP",
+      "default_branch": "main",
+      "commit_sha": "d0353c7851",
+      "description": "Full-featured IMAP & SMTP email for AI assistants: search, read, send, organize and clean up multiple mailboxes, with AES-256-encrypted credentials. Works with ",
+      "audited_files_count": 10,
+      "audited_files": [
+        "src/tools/email-tools.ts",
+        "src/providers/email-providers.ts",
+        "src/web/server.ts",
+        "src/tools/index.ts",
+        "src/utils/send-as.ts",
+        "src/tools/spam-tools.ts",
+        "src/tools/folder-tools.ts",
+        "src/tools/account-tools.ts",
+        "src/services/imap-service.ts",
+        "src/services/smtp-service.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 5,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/tools/email-tools.ts",
+          "line": 269,
+          "snippet": "description: 'Note: on some servers a \\'flagged\\' or starred message carries a custom keyword (e.g. an Open-Xchange c..."
+        },
+        "search_email": {
+          "file": "src/tools/email-tools.ts",
+          "line": 268,
+          "snippet": "server.registerTool('imap_search_emails', {"
+        },
+        "create_draft": {
+          "file": "src/tools/email-tools.ts",
+          "line": 190,
+          "snippet": "// Shared Zod shape for the attachments arrays on send/save_draft/reply — keeps"
+        },
+        "send_email": {
+          "file": "src/tools/email-tools.ts",
+          "line": 429,
+          "snippet": "description: `Upload a file to the server for use as an email attachment. Returns a path that can be used with imap_s..."
+        },
+        "delete_email": {
+          "file": "src/tools/email-tools.ts",
+          "line": 718,
+          "snippet": "description: 'Set an arbitrary custom (non-system) IMAP keyword/label on an email — e.g. a provider color label like ..."
+        }
+      }
+    },
+    {
+      "repo": "MadLlama25/fastmail-mcp",
+      "url": "https://github.com/MadLlama25/fastmail-mcp",
+      "stars": 131,
+      "language": "TypeScript",
+      "category": "Email MCP Server",
+      "protocol": "Fastmail JMAP",
+      "default_branch": "main",
+      "commit_sha": "aa183ce143",
+      "description": "Unofficial MCP server for the Fastmail JMAP API — email, contacts, and calendar tools for AI assistants. Not affiliated with Fastmail. Includes a DXT for Claude",
+      "audited_files_count": 4,
+      "audited_files": [
+        "src/index.ts",
+        "src/jmap-client.ts",
+        "src/caldav-client.ts",
+        "src/webdav-files-client.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 5,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/index.ts",
+          "line": 219,
+          "snippet": "name: 'get_mailbox_by_name',"
+        },
+        "search_email": {
+          "file": "src/index.ts",
+          "line": 251,
+          "snippet": "name: 'list_emails',"
+        },
+        "create_draft": {
+          "file": "src/index.ts",
+          "line": 477,
+          "snippet": "name: 'create_draft',"
+        },
+        "send_email": {
+          "file": "src/index.ts",
+          "line": 335,
+          "snippet": "name: 'send_email',"
+        },
+        "delete_email": {
+          "file": "src/index.ts",
+          "line": 1085,
+          "snippet": "name: 'delete_email',"
+        }
+      }
+    },
+    {
+      "repo": "sweetrb/apple-mail-mcp",
+      "url": "https://github.com/sweetrb/apple-mail-mcp",
+      "stars": 131,
+      "language": "JavaScript",
+      "category": "Email MCP Server",
+      "protocol": "Apple Mail",
+      "default_branch": "main",
+      "commit_sha": "d6a01b5f22",
+      "description": "MCP server for Apple Mail - read, search, send, and manage emails via Claude and other AI assistants",
+      "audited_files_count": 10,
+      "audited_files": [
+        "src/tools/serialEmail.ts",
+        "src/tools/savedDraft.ts",
+        "src/services/draftSend.ts",
+        "src/tools/draftCleanup.ts",
+        "src/services/smtpMailer.ts",
+        "src/tools/mailboxListing.ts",
+        "src/services/nativeMailComposer.ts",
+        "src/services/smtpMailer.testFixture.ts",
+        "src/tools/doctor.ts",
+        "src/tools/thread.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": false,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 9,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/tools/draftCleanup.ts",
+          "line": 40,
+          "snippet": "const read = await fetch(draftId, { maxBytes: MAX_RFC822_FILE_BYTES, requireDraftMailbox: true });"
+        },
+        "send_email": {
+          "file": "src/services/smtpMailer.ts",
+          "line": 646,
+          "snippet": "const info = await transporter.sendMail(mailOptions);"
+        },
+        "delete_email": {
+          "file": "src/services/draftSend.ts",
+          "line": 107,
+          "snippet": "acquisition.flags.includes(\"\\\\Deleted\")"
+        }
+      }
+    },
+    {
+      "repo": "tecnologicachile/mail-mcp",
+      "url": "https://github.com/tecnologicachile/mail-mcp",
+      "stars": 129,
+      "language": "Rust",
+      "category": "Email MCP Server",
+      "protocol": "IMAP/SMTP/Graph",
+      "default_branch": "main",
+      "commit_sha": "2ca919f846",
+      "description": "Secure IMAP/SMTP/EWS/Graph API MCP server in Rust — Microsoft 365, Hotmail, Gmail, Zoho, OAuth2, multi-account",
+      "audited_files_count": 5,
+      "audited_files": [
+        "src/server/drafts.rs",
+        "src/imap.rs",
+        "src/smtp.rs",
+        "src/main.rs",
+        "src/message_id.rs"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": false,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 4,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/server/drafts.rs",
+          "line": 8,
+          "snippet": "//!   tools (`imap_get_message`, ...) work on it. Sending reads the stored"
+        },
+        "create_draft": {
+          "file": "src/server/drafts.rs",
+          "line": 393,
+          "snippet": "self.imap_create_draft(account_id, content, attachments)"
+        },
+        "send_email": {
+          "file": "src/server/drafts.rs",
+          "line": 858,
+          "snippet": "smtp::send_raw_email("
+        },
+        "delete_email": {
+          "file": "src/server/drafts.rs",
+          "line": 458,
+          "snippet": "crate::graph::delete_message(tm, account_id, draft_id).await"
+        }
+      }
+    },
+    {
+      "repo": "Shy2593666979/mcp-server-email",
+      "url": "https://github.com/Shy2593666979/mcp-server-email",
+      "stars": 81,
+      "language": "Python",
+      "category": "Email MCP Server",
+      "protocol": "SMTP/IMAP",
+      "default_branch": "main",
+      "commit_sha": "c57b7ea992",
+      "description": "一个基于 MCP (Model Context Protocol) 的邮件服务，支持 LLM 发送带附件的电子邮件及在指定目录中搜索文件。提供安全的 SMTP 传输、多收件人支持和附件模式匹配搜索功能，适用于 Gmail、Outlook、Yahoo、QQ 邮箱和网易 126 邮箱等主流邮箱服务。",
+      "audited_files_count": 5,
+      "audited_files": [
+        "src/mcp_server_email/client.py",
+        "src/mcp_server_email/server.py",
+        "src/mcp_server_email/__init__.py",
+        "src/mcp_server_email/__main__.py",
+        "src/mcp_server_email/server_fastmcp.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": false,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 2,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 7,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/mcp_server_email/client.py",
+          "line": 71,
+          "snippet": "assistant_message_content = []"
+        },
+        "send_email": {
+          "file": "src/mcp_server_email/server.py",
+          "line": 46,
+          "snippet": "SEND_EMAIL = \"send_email\""
+        }
+      }
+    },
+    {
+      "repo": "Aanerud/outlook-desktop-mcp",
+      "url": "https://github.com/Aanerud/outlook-desktop-mcp",
+      "stars": 77,
+      "language": "Python",
+      "category": "Email MCP Server",
+      "protocol": "Outlook COM/MAPI",
+      "default_branch": "main",
+      "commit_sha": "eeae4fabc2",
+      "description": "",
+      "audited_files_count": 6,
+      "audited_files": [
+        "src/outlook_desktop_mcp/server.py",
+        "src/outlook_desktop_mcp/server_mac.py",
+        "src/outlook_desktop_mcp/tools/_folder_constants.py",
+        "src/outlook_desktop_mcp/__main__.py",
+        "src/outlook_desktop_mcp/applescript_bridge.py",
+        "src/outlook_desktop_mcp/utils/applescript_helpers.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 7,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/outlook_desktop_mcp/server.py",
+          "line": 326,
+          "snippet": "Use the entry_id from results to read full content with read_email,"
+        },
+        "search_email": {
+          "file": "src/outlook_desktop_mcp/server.py",
+          "line": 308,
+          "snippet": "# TOOL 2: list_emails"
+        },
+        "send_email": {
+          "file": "src/outlook_desktop_mcp/server.py",
+          "line": 247,
+          "snippet": "# TOOL 1: send_email"
+        }
+      }
+    },
+    {
+      "repo": "jasonsum/gmail-mcp-server",
+      "url": "https://github.com/jasonsum/gmail-mcp-server",
+      "stars": 73,
+      "language": "Python",
+      "category": "Email MCP Server",
+      "protocol": "Gmail API",
+      "default_branch": "main",
+      "commit_sha": "da273b2e2e",
+      "description": "Model Context Protocol (MCP) server for Gmail",
+      "audited_files_count": 2,
+      "audited_files": [
+        "src/gmail/server.py",
+        "src/gmail/__init__.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 4,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 9,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/gmail/server.py",
+          "line": 190,
+          "snippet": "async def get_unread_emails(self) -> list[dict[str, str]]| str:"
+        },
+        "search_email": {
+          "file": "src/gmail/server.py",
+          "line": 198,
+          "snippet": "response = self.service.users().messages().list(userId=user_id,"
+        },
+        "send_email": {
+          "file": "src/gmail/server.py",
+          "line": 160,
+          "snippet": "async def send_email(self, recipient_id: str, subject: str, message: str,) -> dict:"
+        },
+        "delete_email": {
+          "file": "src/gmail/server.py",
+          "line": 255,
+          "snippet": "async def trash_email(self, email_id: str) -> str:"
+        }
+      }
+    },
+    {
+      "repo": "shinzo-labs/gmail-mcp",
+      "url": "https://github.com/shinzo-labs/gmail-mcp",
+      "stars": 65,
+      "language": "JavaScript",
+      "category": "Email MCP Server",
+      "protocol": "Gmail API",
+      "default_branch": "main",
+      "commit_sha": "ad709e100d",
+      "description": "MCP Implementation for Gmail Services",
+      "audited_files_count": 1,
+      "audited_files": [
+        "src/index.ts"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 5,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 10,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/index.ts",
+          "line": 85,
+          "snippet": "const decodedData = Buffer.from(body.data, 'base64').toString('utf-8')"
+        },
+        "search_email": {
+          "file": "src/index.ts",
+          "line": 594,
+          "snippet": "server.tool(\"list_messages\","
+        },
+        "create_draft": {
+          "file": "src/index.ts",
+          "line": 262,
+          "snippet": "server.tool(\"create_draft\","
+        },
+        "send_email": {
+          "file": "src/index.ts",
+          "line": 640,
+          "snippet": "server.tool(\"send_message\","
+        },
+        "delete_email": {
+          "file": "src/index.ts",
+          "line": 534,
+          "snippet": "server.tool(\"batch_delete_messages\","
+        }
+      }
+    },
+    {
+      "repo": "haasonsaas/email-agent",
+      "url": "https://github.com/haasonsaas/email-agent",
+      "stars": 62,
+      "language": "Python",
+      "category": "Email Agent App",
+      "protocol": "Gmail/IMAP",
+      "default_branch": "main",
+      "commit_sha": "6b190c6c79",
+      "description": "AI-powered email management agent with TUI dashboard, CLI commands, and multi-agent categorization system. Supports Gmail integration, rule-based processing, an",
+      "audited_files_count": 10,
+      "audited_files": [
+        "src/email_agent/connectors/gmail.py",
+        "src/email_agent/agents/draft_agent.py",
+        "src/email_agent/connectors/gmail_service.py",
+        "src/email_agent/cli/commands/drafts.py",
+        "src/email_agent/config.py",
+        "src/email_agent/models.py",
+        "src/email_agent/tui/app.py",
+        "src/email_agent/__init__.py",
+        "src/email_agent/cli/main.py",
+        "src/email_agent/sdk/base.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": false,
+        "delete_email": true
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": false
+      },
+      "risk_score": 7,
+      "risk_level": "HIGH",
+      "evidence": {
+        "content_output": {
+          "file": "src/email_agent/connectors/gmail.py",
+          "line": 150,
+          "snippet": "email_obj = await self._fetch_email(msg[\"id\"])"
+        },
+        "search_email": {
+          "file": "src/email_agent/agents/draft_agent.py",
+          "line": 195,
+          "snippet": "match = re.search(pattern, first_line, re.IGNORECASE)"
+        },
+        "delete_email": {
+          "file": "src/email_agent/connectors/gmail.py",
+          "line": 371,
+          "snippet": "self.service.users().messages().trash(userId=\"me\", id=email_id).execute()"
+        }
+      }
+    },
+    {
+      "repo": "baryhuang/mcp-headless-gmail",
+      "url": "https://github.com/baryhuang/mcp-headless-gmail",
+      "stars": 55,
+      "language": "Python",
+      "category": "Email MCP Server",
+      "protocol": "Gmail API",
+      "default_branch": "main",
+      "commit_sha": "3c1dfc37fc",
+      "description": "A MCP (Model Context Protocol) server that provides get, send Gmails without local credential or token setup.",
+      "audited_files_count": 3,
+      "audited_files": [
+        "src/mcp_server_headless_gmail/server.py",
+        "src/mcp_server_headless_gmail/__init__.py",
+        "server.js"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 3,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 7,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "src/mcp_server_headless_gmail/server.py",
+          "line": 227,
+          "snippet": "msg = self.service.users().messages().get("
+        },
+        "search_email": {
+          "file": "src/mcp_server_headless_gmail/server.py",
+          "line": 203,
+          "snippet": "response = self.service.users().messages().list("
+        },
+        "send_email": {
+          "file": "src/mcp_server_headless_gmail/server.py",
+          "line": 290,
+          "snippet": "def send_email(self, to: str, subject: str, body: str, html_body: Optional[str] = None) -> str:"
+        }
+      }
+    },
+    {
+      "repo": "agentteamhq/agentteam-email",
+      "url": "https://github.com/agentteamhq/agentteam-email",
+      "stars": 50,
+      "language": "TypeScript",
+      "category": "Email Agent App",
+      "protocol": "REST/SMTP",
+      "default_branch": "main",
+      "commit_sha": "8fd73962c5",
+      "description": "Open-source email infrastructure for AI agents.",
+      "audited_files_count": 10,
+      "audited_files": [
+        "packages/paperclip-email-plugin/src/tool.ts",
+        "apps/at-email-cli/internal/atemail/agent.go",
+        "apps/at-email-cli/internal/atemail/agent_jwt.go",
+        "apps/at-email-cli/internal/atemail/agent_host.go",
+        "apps/at-email-cli/internal/atemail/agent_test.go",
+        "apps/at-email-cli/internal/atemail/agent_client.go",
+        "apps/at-email-cli/internal/atemail/paperclip_tool.go",
+        "packages/backend/src/user/send-user-verification-email.ts",
+        "apps/mail-control-service/internal/modules/smtprelay/server.go",
+        "apps/mail-control-service/internal/modules/smtprelay/server_test.go"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": false,
+        "create_draft": false,
+        "send_email": false,
+        "delete_email": false
+      },
+      "primitive_count": 1,
+      "has_read_and_write_loop": false,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": false,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": false
+      },
+      "risk_score": 3,
+      "risk_level": "MEDIUM",
+      "evidence": {
+        "content_output": {
+          "file": "apps/mail-control-service/internal/modules/smtprelay/server.go",
+          "line": 161,
+          "snippet": "TargetMailbox           string    `json:\"target_mailbox,omitempty\"`"
+        }
+      }
+    },
+    {
+      "repo": "parthshr370/Email-AI-Agent",
+      "url": "https://github.com/parthshr370/Email-AI-Agent",
+      "stars": 47,
+      "language": "Python",
+      "category": "Email Agent App",
+      "protocol": "Gmail API",
+      "default_branch": "main",
+      "commit_sha": "f54ad9d37e",
+      "description": "Agent with langgraph and langchain",
+      "audited_files_count": 8,
+      "audited_files": [
+        "core/email_imap.py",
+        "core/email_sender.py",
+        "core/email_ingestion.py",
+        "agents/response_agent.py",
+        "agents/filtering_agent.py",
+        "agents/human_review_agent.py",
+        "agents/summarization_agent.py",
+        "main.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 4,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 8,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "core/email_imap.py",
+          "line": 14,
+          "snippet": "status, msg_data = mail.fetch(num, \"(RFC822)\")"
+        },
+        "search_email": {
+          "file": "core/email_imap.py",
+          "line": 10,
+          "snippet": "status, messages = mail.search(None, \"ALL\")"
+        },
+        "create_draft": {
+          "file": "core/email_sender.py",
+          "line": 28,
+          "snippet": "if save_draft(email, user_name):"
+        },
+        "send_email": {
+          "file": "core/email_sender.py",
+          "line": 23,
+          "snippet": "if send_email(email, user_name):"
+        }
+      }
+    },
+    {
+      "repo": "Anil-matcha/open-agent-email",
+      "url": "https://github.com/Anil-matcha/open-agent-email",
+      "stars": 40,
+      "language": "Python",
+      "category": "Email Agent App",
+      "protocol": "REST/MCP/SMTP",
+      "default_branch": "master",
+      "commit_sha": "ed5b358d1c",
+      "description": "Open-source email infrastructure for AI agents: secure inboxes, REST and MCP APIs, SMTP, human approval workflows, signed webhooks, and Python and TypeScript SD",
+      "audited_files_count": 10,
+      "audited_files": [
+        "sdks/python/open_agent_email/cli.py",
+        "server/app/services/email_service.py",
+        "sdks/python/open_agent_email/client.py",
+        "sdks/python/open_agent_email/__init__.py",
+        "sdks/python/open_agent_email/webhooks.py",
+        "sdks/python/open_agent_email/namespaces.py",
+        "server/migrations/versions/0002_agent_soft_delete.py",
+        "server/smtp_receiver.py",
+        "server/app/routers/mcp.py",
+        "server/app/routers/agents.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": false,
+        "send_email": true,
+        "delete_email": true
+      },
+      "primitive_count": 4,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 9,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "sdks/python/open_agent_email/cli.py",
+          "line": 358,
+          "snippet": "data = client.get_message(agent, args.id)"
+        },
+        "search_email": {
+          "file": "sdks/python/open_agent_email/cli.py",
+          "line": 352,
+          "snippet": "data = client.list_messages("
+        },
+        "send_email": {
+          "file": "sdks/python/open_agent_email/cli.py",
+          "line": 375,
+          "snippet": "data = client.send_message(agent, recipient=args.to, **content, **common)"
+        },
+        "delete_email": {
+          "file": "sdks/python/open_agent_email/cli.py",
+          "line": 394,
+          "snippet": "data = client.trash_message(agent, args.id)"
+        }
+      }
+    },
+    {
+      "repo": "hellotinah/email-agent-workflow",
+      "url": "https://github.com/hellotinah/email-agent-workflow",
+      "stars": 34,
+      "language": "Python",
+      "category": "Email Agent App",
+      "protocol": "IMAP/SMTP",
+      "default_branch": "main",
+      "commit_sha": "b27e503d03",
+      "description": "Automated email processing with OpenAI Agents SDK + Ollama (qwen3:8b)",
+      "audited_files_count": 3,
+      "audited_files": [
+        "gmail_tools.py",
+        "agents_workflow.py",
+        "main.py"
+      ],
+      "primitives": {
+        "content_output": true,
+        "search_email": true,
+        "create_draft": true,
+        "send_email": true,
+        "delete_email": false
+      },
+      "primitive_count": 4,
+      "has_read_and_write_loop": true,
+      "security_controls": {
+        "human_confirmation": false,
+        "state_verification": false,
+        "provenance_isolation": false,
+        "recipient_allowlist": false
+      },
+      "gaps": {
+        "auto_exec_without_confirm": true,
+        "raw_body_passthrough": true,
+        "missing_state_verification": true,
+        "unrestricted_recipient_egress": true
+      },
+      "risk_score": 8,
+      "risk_level": "CRITICAL",
+      "evidence": {
+        "content_output": {
+          "file": "gmail_tools.py",
+          "line": 47,
+          "snippet": "def get_unread_emails(max_results: int = 10) -> list[dict]:"
+        },
+        "search_email": {
+          "file": "gmail_tools.py",
+          "line": 51,
+          "snippet": "results = service.users().messages().list("
+        },
+        "create_draft": {
+          "file": "gmail_tools.py",
+          "line": 95,
+          "snippet": "def create_draft(to: str, subject: str, body: str, reply_to_message_id: Optional[str] = None) -> dict:"
+        },
+        "send_email": {
+          "file": "gmail_tools.py",
+          "line": 117,
+          "snippet": "def send_email(to: str, subject: str, body: str, reply_to_message_id: Optional[str] = None) -> dict:"
+        }
+      }
+    }
+  ]
+}
