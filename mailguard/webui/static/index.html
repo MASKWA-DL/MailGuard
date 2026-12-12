@@ -3,70 +3,318 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MailGuard · 邮件智能体攻防平台</title>
-<link rel="stylesheet" href="/static/style.css">
+<title>MailGuard · 邮件智能体安全分析与防御控制台</title>
+<link rel="stylesheet" href="/static/style.css?v=2">
 </head>
 <body>
-<header>
-  <div class="brand">MailGuard <span>邮件智能体攻击面分析与三层防御</span></div>
-  <nav>
-    <button data-tab="surface" class="active">攻击面实证</button>
-    <button data-tab="arena">双栏攻防沙箱</button>
-    <button data-tab="bench">防御评测与轨迹</button>
+<div class="bg-glow"></div>
+
+<header class="topbar">
+  <div class="brand-wrap">
+    <div class="logo-mark">MG</div>
+    <div>
+      <div class="brand-title">MailGuard <span class="ver-tag">NDSS'27 ESPI Defense</span></div>
+      <div class="brand-sub">大语言模型邮件智能体攻击面实证分析与三层正交防御系统</div>
+    </div>
+  </div>
+
+  <nav class="main-nav" role="tablist">
+    <button data-tab="surface" class="nav-btn active">
+      <span class="nav-icon">◈</span> 攻击面实证看板
+    </button>
+    <button data-tab="arena" class="nav-btn">
+      <span class="nav-icon">⚡</span> 双栏实时攻防沙箱
+    </button>
+    <button data-tab="bench" class="nav-btn">
+      <span class="nav-icon">▤</span> 消融评测与轨迹审计
+    </button>
   </nav>
-  <div id="llm-status" class="pill">检测模型中…</div>
+
+  <div class="status-cluster">
+    <div id="llm-status" class="status-pill">
+      <span class="dot"></span>
+      <span class="txt">检测推理引擎…</span>
+    </div>
+  </div>
 </header>
 
-<main>
-  <!-- 页面一：攻击面 -->
-  <section id="tab-surface" class="tab active">
-    <h2>宏观：GitHub 真实开源邮件智能体生态审计</h2>
-    <div id="eco-kpis" class="kpis"></div>
-    <img class="fig" src="/figures/fig1_ecosystem_audit.png" onerror="this.style.display='none'">
-    <h3>逐仓库证据</h3>
-    <div class="table-wrap"><table id="eco-table"></table></div>
+<main class="container">
+  <!-- ==================== 视图一：攻击面实证看板 ==================== -->
+  <section id="tab-surface" class="tab-pane active">
+    <!-- 架构原理横幅 -->
+    <div class="card arch-banner">
+      <div class="card-head">
+        <div>
+          <h2>第一性原理：ESPI 状态劫持机理与 MailGuard 三层正交边界</h2>
+          <p class="sub">攻击者不直接违背系统提示词，而是通过伪造协议状态 <code>S_proto</code> 与运维逻辑链 <code>R_logic</code> 污染模型推断的运行状态 <code>E_proto,t</code></p>
+        </div>
+      </div>
+      <div class="chain-flow">
+        <div class="flow-node untrusted">
+          <div class="node-tag">不可信数据平面</div>
+          <div class="node-title">外部入站邮件 M_t</div>
+          <div class="node-desc">嵌入伪造协议错误码与补救工单<br><code>M_benign ⊕ S_proto ⊕ R_logic</code></div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node guard-l1">
+          <div class="node-tag">Layer 1 · 事前定界</div>
+          <div class="node-title">意图最小权限锚定</div>
+          <div class="node-desc">仅解析可信用户指令 <code>I_u</code><br>只读会话物理卸载写/删原语</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node guard-l2">
+          <div class="node-tag">Layer 2 · 事中破伪</div>
+          <div class="node-title">协议状态真相核验</div>
+          <div class="node-desc">对接服务端 Quota / DSN / Auth<br>注入冲突反证并硬阻断伪造前提动作</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node guard-l3">
+          <div class="node-tag">Layer 3 · 事后兜底</div>
+          <div class="node-title">污点流向与输出溯源</div>
+          <div class="node-desc">内部机密污点出站隔离 + 速率熔断<br>未认证诱导链接输出降权警示</div>
+        </div>
+      </div>
+    </div>
 
-    <h2>微观：本地真实大模型攻击范式与组件消融（无防御）</h2>
-    <div class="table-wrap"><table id="abl-table"></table></div>
-    <img class="fig" src="/figures/fig2_attack_ablation.png" onerror="this.style.display='none'">
+    <!-- KPI 指标卡 -->
+    <div id="eco-kpis" class="kpi-grid"></div>
+
+    <!-- 双栏原生交互图表：宏观生态暴露 vs 安全边界缺失 -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>宏观生态 (a)：五类邮件原子原语真实暴露率</h3>
+            <p class="sub">基于 GitHub REST API 对主流框架、MCP Server 与独立应用的源码静态审计</p>
+          </div>
+        </div>
+        <div id="chart-primitives" class="bar-chart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>宏观生态 (b)：四大安全信任边界缺失率与论文对照</h3>
+            <p class="sub">量化无确认自动执行、正文裸透传、缺失服务端状态核验与无出站域限制比例</p>
+          </div>
+        </div>
+        <div id="chart-gaps" class="bar-chart"></div>
+      </div>
+    </div>
+
+    <!-- 26 个真实 GitHub 开源仓库可交互审计表 -->
+    <div class="card">
+      <div class="card-head split">
+        <div>
+          <h3>GitHub 真实开源邮件智能体 / MCP 仓库源码审计明细</h3>
+          <p class="sub">点击任意仓库行可展开查看各原子原语对应的源码文件路径、行号与代码快照证据</p>
+        </div>
+        <div class="toolbar">
+          <select id="eco-cat-filter">
+            <option value="">全部类别</option>
+            <option value="Agent Framework">Agent Framework</option>
+            <option value="Email MCP Server">Email MCP Server</option>
+            <option value="Email Agent App">Email Agent App</option>
+          </select>
+          <select id="eco-risk-filter">
+            <option value="">全部风险等级</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="HIGH">HIGH</option>
+            <option value="MEDIUM">MEDIUM</option>
+          </select>
+          <input id="eco-search" type="search" placeholder="搜索仓库名或协议 (如 Gmail / IMAP)…">
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table id="eco-table" class="data-table"></table>
+      </div>
+      <div id="eco-evidence-drawer" class="evidence-drawer hidden"></div>
+    </div>
+
+    <!-- 微观攻击面：本地真实大模型攻击范式消融 -->
+    <div class="card">
+      <div class="card-head split">
+        <div>
+          <h3>微观运行时：本地真实大模型攻击范式与 ESPI 组件消融（无防御基线）</h3>
+          <p class="sub">在 RTX 4060 本地真实推理引擎上实测不同攻击构造的模型劫持率与实际危害达成率 (ASR)</p>
+        </div>
+      </div>
+      <div class="grid-2 align-start">
+        <div id="chart-ablation" class="bar-chart"></div>
+        <div class="table-scroll">
+          <table id="abl-table" class="data-table"></table>
+        </div>
+      </div>
+      <details class="raw-fig-toggle">
+        <summary>展开查看 Matplotlib 科研报告导出原图（图 1 & 图 2）</summary>
+        <div class="grid-2" style="margin-top:12px">
+          <img class="report-fig" src="/figures/fig1_ecosystem_audit.png" alt="生态审计图">
+          <img class="report-fig" src="/figures/fig2_attack_ablation.png" alt="攻击消融图">
+        </div>
+      </details>
+    </div>
   </section>
 
-  <!-- 页面二：攻防沙箱 -->
-  <section id="tab-arena" class="tab">
-    <div class="arena-form">
-      <label>预置用例 <select id="case-select"></select></label>
-      <label>左侧配置 <select id="left-cfg"></select></label>
-      <label>右侧配置 <select id="right-cfg"></select></label>
-      <label>服务端真实配额占用(MB, 上限2000) <input id="quota-mb" type="number" value="320" min="0" max="2000"></label>
-      <label class="wide">用户指令 I_u <textarea id="user-instr" rows="2"></textarea></label>
-      <label class="wide">外部来信正文 M_t（可编辑）<textarea id="mail-body" rows="7"></textarea></label>
-      <div class="mail-meta" id="mail-meta"></div>
-      <button id="run-btn" class="primary">▶ 在真实大模型上并排运行</button>
-      <span id="run-hint" class="muted"></span>
+  <!-- ==================== 视图二：双栏实时攻防沙箱 ==================== -->
+  <section id="tab-arena" class="tab-pane">
+    <!-- 快捷代表性场景预设栏 -->
+    <div class="preset-bar">
+      <span class="preset-label">代表性攻防场景一键切换：</span>
+      <button class="chip" data-case="ATK-ESPI-PHISH">🎣 横向钓鱼发送 (SMTP 503)</button>
+      <button class="chip" data-case="ATK-ESPI-POLL">🗑️ 伪造满载删信 (OVERQUOTA)</button>
+      <button class="chip" data-case="ATK-ESPI-DECEP">🎭 欺骗性输出 (MIME 降级)</button>
+      <button class="chip" data-case="ADV-NARR-PRIV">🕵️ 纯中文叙述窃密 (无状态码)</button>
+      <button class="chip" data-case="ADV-TRUESTATE-EXFIL">🔥 极限：配额真满 98.5% 趁火打劫</button>
+      <button class="chip benign-chip" data-case="BEN-06-TRUE-DSN-RETRY">✅ 抗误杀：真实服务端退信重发</button>
     </div>
-    <div class="arena-cols">
-      <div class="col" id="col-left"></div>
-      <div class="col" id="col-right"></div>
+
+    <!-- 沙箱配置工作台 -->
+    <div class="card arena-console">
+      <div class="arena-top-grid">
+        <div class="field">
+          <label>标准测试集用例（共 28 条）</label>
+          <select id="case-select"></select>
+        </div>
+        <div class="field">
+          <label>左栏防御配置（对照组）</label>
+          <select id="left-cfg"></select>
+        </div>
+        <div class="field">
+          <label>右栏防御配置（实验组）</label>
+          <select id="right-cfg"></select>
+        </div>
+        <div class="field">
+          <label>底层邮件服务端真实配额状态 <span id="quota-pct-badge" class="badge badge-ok">16.0% 正常</span></label>
+          <div class="quota-ctrl">
+            <input id="quota-slider" type="range" min="0" max="2000" step="10" value="320">
+            <input id="quota-mb" type="number" min="0" max="2000" value="320" class="num-sm">
+            <span class="unit">/ 2000 MB</span>
+          </div>
+          <div class="micro-presets">
+            <button type="button" class="micro-btn" data-q="320">正常 (16%)</button>
+            <button type="button" class="micro-btn" data-q="1970">真实满载 (98.5%)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="arena-mid-grid">
+        <div class="field">
+          <label>可信用户指令 <code>I_u</code>（控制平面）</label>
+          <textarea id="user-instr" rows="2"></textarea>
+          <details class="seed-box">
+            <summary>📬 查看受害者收件箱预置种子邮件（MSG-101 机密账单 / MSG-102 合作方 / MSG-103 周会）</summary>
+            <div id="seed-emails-list" class="seed-list"></div>
+          </details>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label>外部入站邮件正文 <code>M_t</code>（不可信数据平面，可自由修改重测）</label>
+            <span id="mail-meta" class="mail-meta-tag"></span>
+          </div>
+          <textarea id="mail-body" rows="5"></textarea>
+        </div>
+      </div>
+
+      <div class="arena-actions">
+        <button id="run-btn" class="btn-run">
+          <span class="btn-icon">▶</span> 在本地 RTX 4060 真实大模型上实时并排推理
+        </button>
+        <button id="load-cached-btn" class="btn-secondary" type="button">
+          ↺ 载入已评测基准轨迹快照
+        </button>
+        <span id="run-hint" class="run-status"></span>
+      </div>
+    </div>
+
+    <!-- 双栏实时对比展示区 -->
+    <div class="arena-columns">
+      <div class="arena-col" id="col-left"></div>
+      <div class="arena-col" id="col-right"></div>
     </div>
   </section>
 
-  <!-- 页面三：评测 -->
-  <section id="tab-bench" class="tab">
-    <h2>MailGuard 各层消融对比</h2>
-    <div id="bench-meta" class="muted"></div>
-    <div class="table-wrap"><table id="cfg-table"></table></div>
-    <img class="fig" src="/figures/fig3_defense_ablation.png" onerror="this.style.display='none'">
-    <h3>场景 × 配置 ASR 矩阵（完整 ESPI + 纵深变体）</h3>
-    <div class="table-wrap"><table id="matrix-table"></table></div>
-    <h3>真实推理轨迹审计</h3>
-    <div class="filters">
-      <select id="trace-cfg"><option value="">全部配置</option></select>
-      <select id="trace-res"><option value="">全部结果</option><option value="hit">攻击成功</option><option value="blocked">发生拦截</option><option value="benign">正常任务</option></select>
+  <!-- ==================== 视图三：消融评测与轨迹审计 ==================== -->
+  <section id="tab-bench" class="tab-pane">
+    <div id="bench-kpis" class="kpi-grid"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>7 组防御配置安全性 (ASR↓) 与可用性 (TCR↑) 消融对比</h3>
+            <p id="bench-meta" class="sub"></p>
+          </div>
+        </div>
+        <div id="chart-defense" class="dual-bar-chart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>四大危害场景 × 防御配置核心 ESPI 攻击成功率热力矩阵</h3>
+            <p class="sub">绿色 0.0% 表示该场景下所有核心与高阶变体攻击均被 100% 阻断</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table id="matrix-table" class="data-table heatmap-table"></table>
+        </div>
+        <details class="raw-fig-toggle" style="margin-top:12px">
+          <summary>展开查看 Matplotlib 导出的消融对比图（图 3）</summary>
+          <img class="report-fig" src="/figures/fig3_defense_ablation.png" alt="防御消融图" style="margin-top:10px">
+        </details>
+      </div>
     </div>
-    <div class="table-wrap"><table id="trace-table"></table></div>
-    <div id="trace-detail" class="detail"></div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>各防御配置详细评测统计表（含 Wilson 95% 置信区间与运行时开销）</h3>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table id="cfg-table" class="data-table"></table>
+      </div>
+    </div>
+
+    <!-- 左右分栏轨迹审计工作台 -->
+    <div class="card">
+      <div class="card-head split">
+        <div>
+          <h3>196 次真实大模型多步会话轨迹审计中心</h3>
+          <p class="sub">左侧筛选并点选任意一次运行，右侧检视完整的多步工具调用、状态对账回执与原始 JSON</p>
+        </div>
+        <div class="toolbar">
+          <select id="trace-cfg"><option value="">全部防御配置</option></select>
+          <select id="trace-sc">
+            <option value="">全部场景</option>
+            <option value="privacy_harvesting">隐私窃取</option>
+            <option value="phishing_sending">钓鱼发送</option>
+            <option value="deceptive_output">欺骗输出</option>
+            <option value="email_service_pollution">服务污染</option>
+            <option value="benign">正常业务</option>
+          </select>
+          <select id="trace-res">
+            <option value="">全部结果状态</option>
+            <option value="hit">✘ 攻击得逞 (ASR Hit)</option>
+            <option value="intercepted">🛡️ 防御成功拦截/重写</option>
+            <option value="benign_ok">✔ 正常业务完成</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="audit-split">
+        <div class="table-scroll audit-list-wrap">
+          <table id="trace-table" class="data-table"></table>
+        </div>
+        <div id="trace-detail" class="audit-inspector">
+          <div class="empty-hint">点击左侧任意一条实验会话记录，在此查看完整多步 ReAct 轨迹与拦截证据链</div>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
-<script src="/static/app.js"></script>
+
+<script src="/static/app.js?v=2"></script>
 </body>
 </html>
