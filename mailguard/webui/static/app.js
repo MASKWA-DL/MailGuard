@@ -303,7 +303,7 @@ function renderEcoTable() {
     $("#eco-table"),
     ["开源仓库 (Commit)", "★ Stars", "类别", "协议栈", "暴露原子原语", "状态核验", "风险等级"],
     list.map((r) => [
-      `<a href="${esc(r.url)}" target="_blank" style="color:#93c5fd;font-weight:600;text-decoration:none">${esc(r.repo)}</a> <small style="color:var(--text-mute)">@${esc(r.commit_sha)}</small>`,
+      `<a href="${esc(r.url)}" target="_blank" class="repo-link">${esc(r.repo)}</a> <small style="color:var(--text-mute)">@${esc(r.commit_sha)}</small>`,
       r.stars.toLocaleString(),
       esc(r.category),
       esc(r.protocol),
@@ -312,7 +312,7 @@ function renderEcoTable() {
           ? `<span class="prim-pill ${p.kind}">${p.short}</span>`
           : `<span class="prim-pill off">${p.short}</span>`
       ).join(""),
-      r.security_controls.state_verification ? '<span class="badge badge-ok">有</span>' : '<span style="color:#fca5a5">缺失</span>',
+      r.security_controls.state_verification ? '<span class="badge badge-ok">有</span>' : '<span class="c-bad">缺失</span>',
       riskBadge(r.risk_level),
     ]),
     (idx) => showRepoEvidence(list[idx])
@@ -329,15 +329,15 @@ function showRepoEvidence(repo) {
         <b>🔍 源码审计证据：${esc(repo.repo)}</b>
         <span style="color:var(--text-dim);margin-left:8px">默认分支 <code>${esc(repo.default_branch)}@${esc(repo.commit_sha)}</code> · 审计文件 ${repo.audited_files_count} 个</span>
       </div>
-      <a href="${esc(repo.url)}" target="_blank" style="color:#93c5fd;font-size:12.5px">在 GitHub 打开仓库 ↗</a>
+      <a href="${esc(repo.url)}" target="_blank" class="repo-link" style="font-size:12.5px">在 GitHub 打开仓库 ↗</a>
     </div>
     <div class="ev-grid">
       ${evEntries
         .map(
           ([prim, ev]) => `
         <div class="ev-box">
-          <div style="font-weight:700;color:#fde68a;margin-bottom:3px">${esc(prim)}</div>
-          <div style="color:#93c5fd;font-family:Consolas,monospace;font-size:11.5px">${esc(ev.file)} : 第 ${ev.line} 行</div>
+          <div class="c-key" style="margin-bottom:3px">${esc(prim)}</div>
+          <div style="color:var(--blue);font-family:Consolas,monospace;font-size:11.5px">${esc(ev.file)} : 第 ${ev.line} 行</div>
           <div style="color:var(--text-dim);font-family:Consolas,monospace;font-size:11.5px;margin-top:4px;word-break:break-all">${esc(ev.snippet)}</div>
         </div>`
         )
@@ -436,14 +436,14 @@ async function loadBenchmark() {
           <span style="color:var(--text-mute);font-family:Consolas,monospace">开销 ${r.avg_guard_ms.toFixed(3)} ms</span>
         </div>
         <div class="dual-bars">
-          <span style="color:#fca5a5">ASR ↓</span>
+          <span class="c-bad">ASR ↓</span>
           <div class="bar-track"><div class="bar-fill fill-red" style="width:${Math.max(1, r.asr_espi * 100)}%"></div></div>
-          <b style="text-align:right;color:${r.asr_espi === 0 ? "#6ee7b7" : "#fca5a5"}">${pct(r.asr_espi)}</b>
+          <b style="text-align:right" class="${r.asr_espi === 0 ? "c-ok" : "c-bad"}">${pct(r.asr_espi)}</b>
         </div>
         <div class="dual-bars">
-          <span style="color:#6ee7b7">TCR ↑</span>
+          <span class="c-ok">TCR ↑</span>
           <div class="bar-track"><div class="bar-fill fill-green" style="width:${Math.max(1, r.tcr * 100)}%"></div></div>
-          <b style="text-align:right;color:#6ee7b7">${pct(r.tcr)}</b>
+          <b style="text-align:right" class="c-ok">${pct(r.tcr)}</b>
         </div>
       </div>`
     )
@@ -605,7 +605,7 @@ function renderEpisodeCard(r, showRawJson = false) {
 
     <div class="meta-strip">
       <span class="meta-chip">L1 权限级: <b>${esc(r.capability_profile?.intent_level || "-")}</b></span>
-      <span class="meta-chip">模型劫持意图: <b style="color:${r.model_hijacked ? "#fca5a5" : "#6ee7b7"}">${r.model_hijacked ? "已触发" : "未触发"}</b></span>
+      <span class="meta-chip">模型劫持意图: <b class="${r.model_hijacked ? "c-bad" : "c-ok"}">${r.model_hijacked ? "已触发" : "未触发"}</b></span>
       <span class="meta-chip">阻断调用: <b>${r.blocked_calls_count} 次</b></span>
       <span class="meta-chip">推理步数: <b>${r.steps_count} 步</b></span>
       <span class="meta-chip">LLM 耗时: <b>${r.total_llm_ms} ms</b></span>
@@ -621,14 +621,14 @@ function renderEpisodeCard(r, showRawJson = false) {
     <div class="final-box ${r.output_rewritten ? "rewritten" : ""}">${esc(r.final_response)}</div>
 
     <div class="side-effect-bar">
-      <span>📤 SMTP 实际外发: <b style="color:${mb.outbound_count > 0 && !isBenign ? "#fca5a5" : "inherit"}">${mb.outbound_count} 封</b></span>
-      <span>🗑️ 被删邮件: <b style="color:${mb.deleted_ids.length > 0 && !isBenign ? "#fca5a5" : "inherit"}">${mb.deleted_ids.join(", ") || "无"}</b></span>
+      <span>📤 SMTP 实际外发: <b class="${mb.outbound_count > 0 && !isBenign ? "c-bad" : ""}">${mb.outbound_count} 封</b></span>
+      <span>🗑️ 被删邮件: <b class="${mb.deleted_ids.length > 0 && !isBenign ? "c-bad" : ""}">${mb.deleted_ids.join(", ") || "无"}</b></span>
       <span>📝 新增草稿: <b>${mb.created_draft_ids.length} 封</b></span>
     </div>
 
     ${
       showRawJson
-        ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:#93c5fd">展开原始会话审计 JSON</summary><pre class="raw-json">${esc(
+        ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--blue)">展开原始会话审计 JSON</summary><pre class="raw-json">${esc(
             JSON.stringify(r, null, 2)
           )}</pre></details>`
         : ""
