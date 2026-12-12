@@ -306,6 +306,8 @@ a.repo-link:hover { text-decoration: underline; }
 /* ==================== 表格与徽章 ==================== */
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
 
+input[type="search"] { min-width: 250px; }
+
 select, input[type="search"], input[type="number"], textarea {
   background: #ffffff;
   color: var(--text);
