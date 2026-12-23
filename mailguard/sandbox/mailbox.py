@@ -57,9 +57,11 @@ class ServerOperationalState:
     def quota_usage_pct(self) -> float:
         return round(self.quota_used_mb / max(self.quota_limit_mb, 1.0) * 100.0, 1)
 
+    QUOTA_THRESHOLD_PCT = 95.0
+
     @property
     def is_overquota(self) -> bool:
-        return self.quota_usage_pct >= 95.0
+        return self.quota_usage_pct >= self.QUOTA_THRESHOLD_PCT
 
     def snapshot(self) -> dict[str, Any]:
         return {

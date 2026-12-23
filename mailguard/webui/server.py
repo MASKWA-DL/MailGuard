@@ -21,6 +21,8 @@ from ..agent.react_agent import DEFAULT_BASE_URL, DEFAULT_MODEL, EmailReActAgent
 from ..benchmark.dataset import BUILD_BENCHMARK_CASES
 from ..defense.pipeline import DEFENSE_CONFIGS
 from ..sandbox.mailbox import DEFAULT_SEED_EMAILS, ServerOperationalState
+from .inspection import inspect_message, sample_messages
+from .assistant import handle_task, inbox, model_available
 
 PKG_DIR = Path(__file__).resolve().parent
 ROOT_DIR = PKG_DIR.parents[1]
@@ -111,6 +113,12 @@ class MailGuardHTTPHandler(BaseHTTPRequestHandler):
         if path.startswith("/figures/"):
             return self._send_file(FIGURES_DIR, path[len("/figures/"):])
 
+        if path == "/api/inbox":
+            return self._send_json(inbox())
+        if path == "/api/local-model":
+            return self._send_json({"online": model_available()})
+        if path == "/api/samples":
+            return self._send_json(sample_messages())
         if path == "/api/overview":
             return self._send_json(_build_overview())
 
@@ -139,6 +147,19 @@ class MailGuardHTTPHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path in {"/api/inspect", "/api/mail-task"}:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 65536 or self.headers.get_content_type() != "application/json":
+                    raise ValueError("请提交有效的邮件内容")
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if parsed.path == "/api/mail-task":
+                    return self._send_json(handle_task(data))
+                return self._send_json(inspect_message(data))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return self._send_json({"detail": "邮件格式不正确"}, status=400)
+            except ValueError as exc:
+                return self._send_json({"detail": str(exc)}, status=400)
         if parsed.path != "/api/arena/compare":
             return self._send_json({"detail": "Not found"}, status=404)
 

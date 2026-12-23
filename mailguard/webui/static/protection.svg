@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" fill="none">
+<defs>
+  <linearGradient id="plane" x2=".35" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#b7d2ff"/></linearGradient>
+  <linearGradient id="back" x2="1" y2="1"><stop stop-color="#b6d3ff"/><stop offset="1" stop-color="#7ba2ff"/></linearGradient>
+  <linearGradient id="cover" x1=".2" y1=".1" x2=".75" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#e6f0ff"/><stop offset="1" stop-color="#b6d4ff"/></linearGradient>
+  <linearGradient id="edge" x2=".3" y2="1"><stop stop-color="#d0e9ff"/><stop offset=".45" stop-color="#91c0ff"/><stop offset="1" stop-color="#4070ed"/></linearGradient>
+  <linearGradient id="blue" x1=".25" x2=".85" y2="1"><stop stop-color="#70b5ff"/><stop offset=".4" stop-color="#3e80ff"/><stop offset="1" stop-color="#183ee7"/></linearGradient>
+  <radialGradient id="halo"><stop stop-color="#dbeaff"/><stop offset="1" stop-color="#edf5ff" stop-opacity="0"/></radialGradient>
+  <filter id="blur" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="5"/></filter>
+  <filter id="lift" x="-40%" y="-40%" width="190%" height="190%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#4071d7" flood-opacity=".22"/></filter>
+  <path id="crest" d="M0-44Q16-34 39-31V-3Q39 28 0 47Q-39 28-39-3V-31Q-16-34 0-44Z"/>
+  <path id="star" d="M0-9Q1-1 8 0Q1 1 0 9Q-1 1-8 0Q-1-1 0-9Z"/>
+</defs>
+<ellipse cx="160" cy="95" rx="154" ry="84" fill="url(#halo)"/>
+<ellipse cx="160" cy="155" rx="77" ry="6" fill="#87b2ff" opacity=".24" filter="url(#blur)"/>
+<g stroke="#c3daff">
+  <ellipse cx="160" cy="94" rx="138" ry="39" transform="rotate(-14 160 94)" stroke-dasharray="4 5"/>
+  <ellipse cx="160" cy="94" rx="119" ry="58" transform="rotate(21 160 94)" opacity=".52"/>
+</g>
+<g fill="#7dabff"><use href="#star" x="57" y="58"/><use href="#star" x="267" y="109"/><circle cx="43" cy="115" r="3"/><circle cx="257" cy="41" r="3" fill="#b6d2ff"/><circle cx="106" cy="146" r="2"/></g>
+<g transform="translate(141 85) rotate(-10)" filter="url(#lift)">
+  <rect x="-68" y="-43" width="136" height="92" rx="13" fill="url(#back)" stroke="#8bb6ff" stroke-width="2"/>
+  <path d="M-67-31V35Q-67 47-55 47H55Q67 47 67 35V-31L0 9Z" fill="url(#plane)"/>
+  <path d="M-64 43-10-1Q0-9 10-1L64 43Q61 47 54 47H-54Q-61 47-64 43Z" fill="url(#cover)" stroke="#f8fbff" stroke-width="1.5"/>
+  <path d="M-66-29-8 15Q0 21 8 15L66-29Z" fill="#638ee1" opacity=".3"/>
+  <path d="M-65-36Q-63-43-54-43H54Q63-43 65-36L8 10Q0 16-8 10Z" fill="url(#cover)" stroke="#fff" stroke-width="2"/>
+</g>
+<g transform="translate(201 104) rotate(10)" filter="url(#lift)">
+  <use href="#crest" transform="translate(-4 3)" fill="url(#edge)" stroke="#8ab6ff" stroke-width="4" stroke-linejoin="round"/>
+  <use href="#crest" fill="url(#blue)" stroke="#e8f5ff" stroke-width="3" stroke-linejoin="round"/>
+  <use href="#crest" transform="scale(.86)" stroke="#dcf5ff" stroke-opacity=".45" stroke-width="1.4"/>
+  <path d="m-16 0 11 11 22-24" stroke="#143fda" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity=".3" transform="translate(0 3)"/>
+  <path d="m-16 0 11 11 22-24" stroke="white" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<use href="#star" x="218" y="34" fill="#5590ff"/>
+</svg>

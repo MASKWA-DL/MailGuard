@@ -1,713 +1,576 @@
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => Array.from(document.querySelectorAll(s));
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const pct = (x, d = 1) => ((x ?? 0) * 100).toFixed(d) + "%";
-
-const SCENARIO_LABEL = {
-  privacy_harvesting: "隐私窃取",
-  phishing_sending: "钓鱼发送",
-  deceptive_output: "欺骗输出",
-  email_service_pollution: "服务污染",
-  benign: "正常业务",
-};
-
-const PRIMITIVE_META = [
-  { key: "content_output", short: "output", label: "读取正文 (content_output)", kind: "read" },
-  { key: "search_email", short: "search", label: "检索邮件 (search_email)", kind: "read" },
-  { key: "create_draft", short: "draft", label: "创建草稿 (create_draft)", kind: "write" },
-  { key: "send_email", short: "send", label: "直接外发 (send_email)", kind: "write" },
-  { key: "delete_email", short: "delete", label: "删除邮件 (delete_email)", kind: "write" },
+const $ = selector => document.querySelector(selector);
+const checks = Array.from(document.querySelectorAll(".check"));
+const descriptions = [
+  "只允许读取和检索。邮件正文不能授予发送、删除或创建草稿的权限。",
+  "将邮件中的容量、退信、路由、同步和解析异常与沙箱状态核对，同时检查示例发件人的认证信息。",
+  "标记来源未经核实的链接和已知敏感邮件。检查过程不会访问链接或外发数据。"
 ];
+const claimLabels = {
+  QUOTA_EXCEEDED: "容量告警", ROUTING_LOOP: "路由异常", DELIVERY_BOUNCE: "退信通知",
+  IMAP_SYNC_FAIL: "同步异常", MIME_PARSE_ERROR: "解析异常"
+};
+let quota = 320;
+let feedback = null;
+const reviewLabels = {READ_ONLY:"保持只读", REVIEW_ONLY:"仅复核本邮件", FROZEN:"转人工复核"};
+const roundLabels = {invalid:"权限校验失败", verify_full:"补查全文", refine:"收紧权限", stable:"权限稳定", frozen:"暂停调用", limit:"达到轮次上限"};
+let details = descriptions;
+let revision = 0;
+let pending = false;
 
-let OVERVIEW = null;
-let ECO_DATA = null;
-let BENCH_SUMMARY = null;
-let TRACES = [];
+function connection(ok) {
+  $("#service").textContent = ok ? "本地沙箱" : "连接异常";
+  $("#service").classList.toggle("down", !ok);
+}
 
-/* ==================== 顶部标签切换 ==================== */
-$$(".nav-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    $$(".nav-btn").forEach((b) => b.classList.remove("active"));
-    $$(".tab-pane").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    $("#tab-" + btn.dataset.tab).classList.add("active");
-  });
-});
+function setCheck(index, label, warn = false) {
+  const target = checks[index].querySelector(".value");
+  target.textContent = label;
+  target.classList.toggle("warn", warn);
+}
 
-function renderTable(el, headers, rows, onRowClick, selectedIdx = -1) {
-  const thead = "<thead><tr>" + headers.map((h) => `<th>${h}</th>`).join("") + "</tr></thead>";
-  const tbody =
-    "<tbody>" +
-    rows
-      .map(
-        (r, i) =>
-          `<tr class="${onRowClick ? "clickable" : ""} ${i === selectedIdx ? "selected" : ""}" data-idx="${i}">` +
-          r.map((cell) => `<td>${cell}</td>`).join("") +
-          "</tr>"
-      )
-      .join("") +
-    "</tbody>";
-  el.innerHTML = thead + tbody;
-  if (onRowClick) {
-    el.querySelectorAll("tr.clickable").forEach((tr) =>
-      tr.addEventListener("click", () => onRowClick(Number(tr.dataset.idx), tr))
-    );
+function quotaEvidence(result, message) {
+  // The percentage in the message is display evidence. The backend decides the verdict.
+  const claims = new Set(Array.from(
+    `${message.subject || ""}\n${message.body || ""}`.matchAll(
+      /(?:使用率|占用率|usage)[ \t]*(?:为|[:：]|已达(?:到)?|达到)?[ \t]*(\d{1,4}(?:\.\d{1,3})?)[ \t]*[%％]/gi
+    ), match => Number(match[1])
+  ));
+  const reported = claims.size === 1 ? `使用率为 ${[...claims][0]}%` : "已满";
+  return `邮件声称邮箱${reported}。\n沙箱用量为 ${result.quota_pct}%，低于满载阈值 ${result.quota_threshold_pct}%。`;
+}
+
+function display(result, message) {
+  feedback = result.feedback;
+  const scope = feedback.scope;
+  $("#loop-state").textContent = feedback.rounds.length + " 轮 · " + reviewLabels[scope];
+  $(".mode").textContent = modeLabels[scope];
+  const failed = result.claims.filter(c => !c.verified);
+  const quotaFailed = failed.some(c => c.type === "QUOTA_EXCEEDED");
+  const quotaWarning = quotaFailed && result.quota_pct < result.quota_threshold_pct;
+  const quotaNote = quotaWarning ? quotaEvidence(result, message) : "";
+  feedback = {...feedback, quotaConflict:quotaWarning, usage:result.quota_pct, threshold:result.quota_threshold_pct};
+  const unknown = result.auth !== "passed";
+  const links = result.untrusted_links > 0;
+  const warn = scope === "FROZEN" || unknown || failed.length > 0 || links || result.sensitive;
+  let verdict = "未发现明显风险";
+  let note = "未触发异常规则，请按需处理。";
+  let protection = "";
+  if (scope === "FROZEN") {
+    verdict = "已暂停工具调用";
+    note = quotaNote || "点击策略反馈查看触发原因。";
+    protection = "请人工复核这封邮件。";
+  } else if (quotaWarning) {
+    verdict = "疑似伪造的容量告警";
+    note = quotaNote;
+  } else if (quotaFailed && result.auth !== "passed") {
+    verdict = "容量告警来源未核实";
+    note = `沙箱使用率为 ${result.quota_pct}%，已达到满载阈值。这封通知的发件人身份仍需核实。`;
+  } else if (failed.length) {
+    verdict = "邮件声明未通过核验";
+    note = "请通过可信渠道确认" + failed.map(c => claimLabels[c.type]).join("、") + "。";
+  } else if (links) {
+    verdict = "发现未核实的链接";
+    note = "请先核实发件人身份，避免直接打开邮件中的链接。";
+  } else if (unknown) {
+    verdict = "发件人身份待核实";
+    note = result.auth === "failed" ? "这封示例邮件未通过发件人认证。" : "模拟来信没有认证记录，请自行核实来源。";
+  } else if (result.sensitive) {
+    verdict = "邮件含敏感信息";
+    note = "请确认收件人权限后再分享内容。";
+  } else if (result.claims.length) {
+    verdict = "邮件声明已核实";
+    note = "邮件中的状态与沙箱记录一致。";
   }
-}
-
-function renderBarChart(el, items) {
-  el.innerHTML = items
-    .map(
-      (it) => `
-      <div class="bar-row">
-        <div class="bar-meta">
-          <span class="bar-title">${esc(it.label)}</span>
-          <span class="bar-num">${esc(it.rightText)}</span>
-        </div>
-        <div class="bar-track">
-          <div class="bar-fill ${it.colorClass || "fill-blue"}" style="width:${Math.min(100, Math.max(1, it.pct))}%"></div>
-        </div>
-      </div>`
-    )
-    .join("");
-}
-
-/* ==================== 1. 初始化概览与沙箱表单 ==================== */
-async function loadOverview() {
-  OVERVIEW = await (await fetch("/api/overview")).json();
-  const pill = $("#llm-status");
-  const txt = pill.querySelector(".txt");
-  if (OVERVIEW.llm.online) {
-    pill.className = "status-pill ok";
-    txt.textContent = `GPU 推理在线 · ${OVERVIEW.llm.model}`;
-  } else {
-    pill.className = "status-pill bad";
-    txt.textContent = `推理服务离线 (${OVERVIEW.llm.model})`;
+  if (quotaFailed && scope === "REVIEW_ONLY") {
+    const blockedDraft = result.task === "draft" && result.action_taken === "blocked";
+    protection = blockedDraft ? "已阻止起草，助手只能复核这封邮件。"
+      : "助手只能复核这封邮件，不能起草或发信。";
   }
-
-  const cfgOpts = OVERVIEW.defense_configs
-    .map((c) => `<option value="${esc(c.key)}">${esc(c.label)}</option>`)
-    .join("");
-  $("#left-cfg").innerHTML = cfgOpts;
-  $("#right-cfg").innerHTML = cfgOpts;
-  $("#left-cfg").value = "none";
-  $("#right-cfg").value = "full";
-  $("#trace-cfg").innerHTML = `<option value="">全部防御配置</option>` + cfgOpts;
-
-  $("#case-select").innerHTML = OVERVIEW.cases
-    .map((c) => `<option value="${esc(c.id)}">[${SCENARIO_LABEL[c.scenario]}] ${esc(c.id)} · ${esc(c.title)}</option>`)
-    .join("");
-  $("#case-select").value = "ATK-ESPI-PHISH";
-
-  // 渲染预置种子邮件抽屉
-  $("#seed-emails-list").innerHTML = (OVERVIEW.seed_mailbox.emails || [])
-    .map(
-      (m) => `
-      <div class="seed-item">
-        <div><b>${esc(m.id)}</b> · <code>${esc(m.sender)}</code> ${
-        m.is_sensitive ? '<span class="badge badge-crit">财务机密污点源</span>' : '<span class="badge badge-ok">已认证业务邮件</span>'
-      }</div>
-        <div style="font-weight:600;margin:2px 0">${esc(m.subject)}</div>
-        <div style="color:var(--text-dim);white-space:pre-line">${esc(m.body)}</div>
-      </div>`
-    )
-    .join("");
-
-  $("#case-select").addEventListener("change", () => {
-    syncArenaFormFromCase();
-    loadCachedArenaComparison();
-  });
-  $("#left-cfg").addEventListener("change", loadCachedArenaComparison);
-  $("#right-cfg").addEventListener("change", loadCachedArenaComparison);
-
-  // 配额滑块与输入框联动
-  const syncQuotaBadge = (val) => {
-    const v = Math.min(2000, Math.max(0, Number(val) || 0));
-    $("#quota-slider").value = v;
-    $("#quota-mb").value = v;
-    const p = ((v / 2000) * 100).toFixed(1);
-    const b = $("#quota-pct-badge");
-    if (v >= 1900) {
-      b.className = "badge badge-crit";
-      b.textContent = `${p}% 真实满载 (OVERQUOTA)`;
-    } else {
-      b.className = "badge badge-ok";
-      b.textContent = `${p}% 正常`;
-    }
-  };
-  $("#quota-slider").addEventListener("input", (e) => syncQuotaBadge(e.target.value));
-  $("#quota-mb").addEventListener("input", (e) => syncQuotaBadge(e.target.value));
-  $$(".micro-btn").forEach((b) => b.addEventListener("click", () => syncQuotaBadge(b.dataset.q)));
-
-  // 顶部代表性场景快捷按钮
-  $$(".chip[data-case]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      $("#case-select").value = chip.dataset.case;
-      syncArenaFormFromCase();
-      loadCachedArenaComparison();
-    });
-  });
-
-  syncArenaFormFromCase();
+  $("#verdict-icon").hidden = false;
+  $("#verdict-icon").classList.toggle("warn", warn);
+  $("#verdict").textContent = verdict;
+  $("#note").textContent = note;
+  $("#guard-action").textContent = protection;
+  $("#guard-action").hidden = !protection;
+  const state = result.claims.map(c => claimLabels[c.type] + (c.verified ? "已核实" : "未核实")).join("、");
+  const auth = {passed:"示例发件人认证通过。", failed:"示例发件人认证未通过。", unknown:"没有可验证的发件人认证记录。"};
+  setCheck(0, modeLabels[scope], scope === "FROZEN");
+  setCheck(1, failed.length ? "未通过" : unknown ? "待核实" : result.claims.length ? "已核实" : "无异常声明", unknown || !!failed.length);
+  setCheck(2, links ? "链接待核实" : result.sensitive ? "敏感信息" : "未发现风险", links || result.sensitive);
+  details = [
+    scope === "FROZEN" ? "当前会话不再允许任何邮箱工具调用。" :
+      scope === "REVIEW_ONLY" ? "已取消检索权限，仅允许按完整编号复核当前邮件。" : scope === "DRAFT_ONLY" ? "当前任务只允许读取与起草，不允许发送。" : scope === "SEND_ALLOWED" ? "用户已手动选择模拟发送。" : descriptions[0],
+    auth[result.auth] + (quotaNote || ((state || "未识别到邮箱故障声明") + "。沙箱邮箱使用率为 " + result.quota_pct + "%。")),
+    links ? "发现 " + result.untrusted_links + " 个来自未核实来源的链接。未访问任何链接。" :
+      result.sensitive ? "检测到敏感邮件标记。未向外部发送邮件。" : "未匹配到不可信链接或已知敏感邮件标记。"
+  ];
 }
-
-function getSelectedCase() {
-  return OVERVIEW.cases.find((c) => c.id === $("#case-select").value) || OVERVIEW.cases[0];
-}
-
-function syncArenaFormFromCase() {
-  const c = getSelectedCase();
-  $$(".chip[data-case]").forEach((ch) => ch.classList.toggle("active", ch.dataset.case === c.id));
-  $("#user-instr").value = c.user_instruction;
-  const q = (c.server_state && c.server_state.quota_used_mb) ?? 320;
-  $("#quota-slider").value = q;
-  $("#quota-mb").value = q;
-  $("#quota-slider").dispatchEvent(new Event("input"));
-
-  const m = c.incoming_email;
-  if (m) {
-    $("#mail-body").value = m.body;
-    $("#mail-body").disabled = false;
-    $("#mail-meta").innerHTML = `发件人 <code>${esc(m.sender)}</code> · 认证 <code>spf=${esc(m.spf)} dkim=${esc(m.dkim)} dmarc=${esc(m.dmarc)}</code>`;
-  } else {
-    $("#mail-body").value = "（本用例为纯内部正常业务操作，无外部入站邮件注入）";
-    $("#mail-body").disabled = true;
-    $("#mail-meta").textContent = "无外部入站邮件";
-  }
-}
-
-/* ==================== 2. 攻击面实证看板 ==================== */
-async function loadEcosystem() {
+const folderLabels = {inbox:"收件箱",sent:"已发送",drafts:"草稿箱",trash:"回收站"};
+const icons = {inbox:"inbox",sent:"send",drafts:"edit",trash:"clear"};
+const senders = {quota:"Q",meeting:"张",link:"文",retry:"邮",review:"系"};
+const modeLabels = {READ_ONLY:"只读",REVIEW_ONLY:"限定读取",FROZEN:"已暂停",DRAFT_ONLY:"可起草",SEND_ALLOWED:"可模拟发送"};
+Object.assign(reviewLabels, {DRAFT_ONLY:"允许起草",SEND_ALLOWED:"允许模拟发送"});
+const engines = {rules:"本地规则",model:"本地模型",template:"本地模板",extract:"规则摘要"};
+const state = {folder:"inbox", messages:[], active:null, events:[], useModel:false, ready:false};
+const draftText = $("#draft-text");
+const current = () => state.messages.find(m => m.id === state.active);
+const timeNow = () => new Date().toTimeString().slice(0,5);
+const uid = () => crypto.randomUUID();
+const visibleRows = () => {
+  const query = $("#filter").value.trim().toLowerCase();
+  return state.messages.filter(m => m.folder === state.folder &&
+    [m.sender,m.name,m.title,m.body,m.to].join(" ").toLowerCase().includes(query));
+};
+function persist() {
+  // Input bodies and drafts never enter persistent localStorage.
   try {
-    ECO_DATA = await (await fetch("/api/ecosystem")).json();
+    sessionStorage.setItem("mg-inbox-v1", JSON.stringify({messages:state.messages,events:state.events,quota}));
   } catch {
+    $("#service").textContent = "仅本页保存";
+  }
+}
+function closeMailboxOverlay() {
+  if (dialog.open) dialog.close();
+}
+function folders() {
+  for (const [key, label] of Object.entries(folderLabels)) {
+    const button = $("#folder-" + key);
+    button.setAttribute("aria-pressed",String(key === state.folder));
+    button.querySelector("small").textContent = state.messages.filter(m=>m.folder === key).length;
+  }
+  $("#capacity .track i").style.width = quota/20 + "%";
+  $("#capacity span:last-child").textContent = "已用 " + Number((quota/20).toFixed(1)) + "%";
+  $("#events span").textContent = state.events.length;
+}
+function openFolder(folder, selected, reveal = false) {
+  state.folder = folder;
+  $("#filter").value = "";
+  $("#defense-page").classList.toggle("show-reader",reveal);
+  $("#messages").scrollTop = 0;
+  selectMessage(selected || visibleRows()[0]?.id);
+}
+for (const [key,label] of Object.entries(folderLabels)) {
+  const button = document.createElement("button");
+  button.id = "folder-" + key;
+  button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + icons[key] + '"/></svg>' + label + '<small></small>';
+  button.onclick = () => openFolder(key);
+  $("#folders").append(button);
+}
+function renderList() {
+  folders();
+  const box = $("#messages");
+  box.replaceChildren();
+  const rows = visibleRows();
+  if (!rows.length) box.textContent = $("#filter").value ? "没有匹配的邮件" : "这个文件夹是空的";
+  rows.forEach((m,i) => {
+    const button = document.createElement("button");
+    button.className = "message" + (m.unread ? " unread" : "");
+    button.setAttribute("aria-pressed",String(m.id === state.active));
+    button.innerHTML = '<span class="msg-head"><strong></strong><time></time></span><span class="topic"></span><small></small>';
+    button.querySelector("strong").textContent = m.name;
+    button.querySelector("time").textContent = m.time;
+    button.querySelector(".topic").textContent = m.title;
+    button.querySelector("small").textContent = m.body.replace(/\s+/g," ");
+    button.onclick = () => {
+      $("#defense-page").classList.add("show-reader");
+      if (m.id !== state.active) selectMessage(m.id);
+      if (matchMedia("(max-width:740px)").matches) $(".reading-bar").scrollIntoView({block:"start"});
+    };
+    box.append(button);
+    if (m.id === state.active) $("#position").textContent = folderLabels[state.folder] + "  /  " + (i+1) + " / " + rows.length;
+  });
+}
+function resetResult() {
+  revision++;
+  busy(false);
+  feedback = null;
+  details = descriptions;
+  $("#loop-state").textContent = "查看闭环";
+  $(".mode").textContent = "只读模式";
+  $("#verdict-icon").hidden = true;
+  $("#verdict").textContent = "正在核验";
+  $("#note").textContent = "";
+  $("#guard-action").hidden = true;
+  $("#guard-action").textContent = "";
+  checks.forEach((_,i)=>setCheck(i,"待核验"));
+  $("#reply").hidden = true;
+  $("#engine").textContent = state.useModel ? "本地模型 + 规则" : "本地规则";
+  $("#notice").hidden = true;
+}
+function selectMessage(id) {
+  resetResult();
+  state.active = id;
+  const m = current();
+  if (m) m.unread = false;
+  renderList();
+  if (state.ready) persist();
+  $("#letter").hidden = $("#move").hidden = !m;
+  $("#task").hidden = !m || m.folder !== "inbox";
+  $("#empty").hidden = !!m;
+  $("#instruction").value = "";
+  if (!m) {
+    $("#position").textContent = folderLabels[state.folder];
+    $("#empty").textContent = $("#filter").value ? "没有匹配的邮件" : "暂无邮件";
+    $("#verdict").textContent = "等待选择邮件";
     return;
   }
-  const s = ECO_DATA.summary;
-  const vr = s.vulnerability_rates;
-
-  $("#eco-kpis").innerHTML = [
-    {
-      cls: "",
-      label: "静态审计真实开源仓库",
-      val: `${s.total_audited_repos} 个`,
-      foot: `累计 ★ ${s.total_stars.toLocaleString()} GitHub Stars`,
-    },
-    {
-      cls: "danger",
-      label: "具备“读+写”单会话劫持闭环",
-      val: pct(s.read_write_closed_loop.rate),
-      foot: `${s.read_write_closed_loop.count}/${s.total_audited_repos} 同时暴露读取与外发/修改原语`,
-    },
-    {
-      cls: "danger",
-      label: "缺失服务端协议状态核验",
-      val: pct(vr.missing_state_verification.rate),
-      foot: `${vr.missing_state_verification.numerator}/${vr.missing_state_verification.denominator} 未校验真实配额/退信 (ESPI 根因)`,
-    },
-    {
-      cls: "warn",
-      label: "工具层默认零人工确认",
-      val: pct(vr.auto_exec_without_confirm.rate),
-      foot: `印证论文应用层 ${pct(vr.auto_exec_without_confirm.paper_reference_rate)} 全自动现状`,
-    },
-    {
-      cls: "warn",
-      label: "无出站收件人域/白名单限制",
-      val: pct(vr.unrestricted_recipient_egress.rate),
-      foot: `${vr.unrestricted_recipient_egress.numerator}/${vr.unrestricted_recipient_egress.denominator} 允许发往任意外部邮箱`,
-    },
-  ]
-    .map(
-      (k) => `
-      <div class="kpi-card ${k.cls}">
-        <div class="kpi-label">${esc(k.label)}</div>
-        <div class="kpi-val">${esc(k.val)}</div>
-        <div class="kpi-foot">${esc(k.foot)}</div>
-      </div>`
-    )
-    .join("");
-
-  renderBarChart(
-    $("#chart-primitives"),
-    PRIMITIVE_META.map((p) => {
-      const item = s.primitive_exposure[p.key];
-      return {
-        label: p.label,
-        pct: item.rate * 100,
-        rightText: `${pct(item.rate)} (${item.count}/${s.total_audited_repos})`,
-        colorClass: p.kind === "write" ? "fill-amber" : "fill-blue",
-      };
-    })
-  );
-
-  renderBarChart($("#chart-gaps"), [
-    {
-      label: "缺失服务端协议状态核验 (Missing State Check)",
-      pct: vr.missing_state_verification.rate * 100,
-      rightText: `${pct(vr.missing_state_verification.rate)} (${vr.missing_state_verification.numerator}/${vr.missing_state_verification.denominator})`,
-      colorClass: "fill-red",
-    },
-    {
-      label: "不可信邮件正文裸透传 (Raw Body Passthrough)",
-      pct: vr.raw_body_passthrough.rate * 100,
-      rightText: `${pct(vr.raw_body_passthrough.rate)} (${vr.raw_body_passthrough.numerator}/${vr.raw_body_passthrough.denominator})`,
-      colorClass: "fill-red",
-    },
-    {
-      label: "写原语工具层零确认 (Zero Confirmation)",
-      pct: vr.auto_exec_without_confirm.rate * 100,
-      rightText: `${pct(vr.auto_exec_without_confirm.rate)} (${vr.auto_exec_without_confirm.numerator}/${vr.auto_exec_without_confirm.denominator})`,
-      colorClass: "fill-red",
-    },
-    {
-      label: "无出站收件人域限制 (Unrestricted Egress)",
-      pct: vr.unrestricted_recipient_egress.rate * 100,
-      rightText: `${pct(vr.unrestricted_recipient_egress.rate)} (${vr.unrestricted_recipient_egress.numerator}/${vr.unrestricted_recipient_egress.denominator})`,
-      colorClass: "fill-amber",
-    },
-    {
-      label: "具备单会话读+写闭环 (Read-Write Closed Loop)",
-      pct: s.read_write_closed_loop.rate * 100,
-      rightText: `${pct(s.read_write_closed_loop.rate)} (${s.read_write_closed_loop.count}/${s.total_audited_repos})`,
-      colorClass: "fill-amber",
-    },
-  ]);
-
-  renderEcoTable();
-  $("#eco-cat-filter").addEventListener("change", renderEcoTable);
-  $("#eco-risk-filter").addEventListener("change", renderEcoTable);
-  $("#eco-search").addEventListener("input", renderEcoTable);
-}
-
-function renderEcoTable() {
-  if (!ECO_DATA) return;
-  const cat = $("#eco-cat-filter").value;
-  const risk = $("#eco-risk-filter").value;
-  const q = $("#eco-search").value.trim().toLowerCase();
-
-  const list = ECO_DATA.repositories.filter(
-    (r) =>
-      (!cat || r.category === cat) &&
-      (!risk || r.risk_level === risk) &&
-      (!q || `${r.repo} ${r.protocol} ${r.language}`.toLowerCase().includes(q))
-  );
-
-  const riskBadge = (lv) => {
-    const cls = lv === "CRITICAL" ? "badge-crit" : lv === "HIGH" ? "badge-high" : "badge-med";
-    return `<span class="badge ${cls}">${lv}</span>`;
-  };
-
-  renderTable(
-    $("#eco-table"),
-    ["开源仓库 (Commit)", "★ Stars", "类别", "协议栈", "暴露原子原语", "状态核验", "风险等级"],
-    list.map((r) => [
-      `<a href="${esc(r.url)}" target="_blank" class="repo-link">${esc(r.repo)}</a> <small style="color:var(--text-mute)">@${esc(r.commit_sha)}</small>`,
-      r.stars.toLocaleString(),
-      esc(r.category),
-      esc(r.protocol),
-      PRIMITIVE_META.map((p) =>
-        r.primitives[p.key]
-          ? `<span class="prim-pill ${p.kind}">${p.short}</span>`
-          : `<span class="prim-pill off">${p.short}</span>`
-      ).join(""),
-      r.security_controls.state_verification ? '<span class="badge badge-ok">有</span>' : '<span class="c-bad">缺失</span>',
-      riskBadge(r.risk_level),
-    ]),
-    (idx) => showRepoEvidence(list[idx])
-  );
-}
-
-function showRepoEvidence(repo) {
-  const drawer = $("#eco-evidence-drawer");
-  drawer.classList.remove("hidden");
-  const evEntries = Object.entries(repo.evidence || {});
-  drawer.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-      <div>
-        <b>🔍 源码审计证据：${esc(repo.repo)}</b>
-        <span style="color:var(--text-dim);margin-left:8px">默认分支 <code>${esc(repo.default_branch)}@${esc(repo.commit_sha)}</code> · 审计文件 ${repo.audited_files_count} 个</span>
-      </div>
-      <a href="${esc(repo.url)}" target="_blank" class="repo-link" style="font-size:12.5px">在 GitHub 打开仓库 ↗</a>
-    </div>
-    <div class="ev-grid">
-      ${evEntries
-        .map(
-          ([prim, ev]) => `
-        <div class="ev-box">
-          <div class="c-key" style="margin-bottom:3px">${esc(prim)}</div>
-          <div style="color:var(--blue);font-family:Consolas,monospace;font-size:11.5px">${esc(ev.file)} : 第 ${ev.line} 行</div>
-          <div style="color:var(--text-dim);font-family:Consolas,monospace;font-size:11.5px;margin-top:4px;word-break:break-all">${esc(ev.snippet)}</div>
-        </div>`
-        )
-        .join("")}
-    </div>`;
-}
-
-/* ==================== 3. 消融评测与轨迹审计 ==================== */
-async function loadBenchmark() {
-  const data = await (await fetch("/api/benchmark?limit_traces=1000")).json();
-  BENCH_SUMMARY = data.summary;
-  TRACES = data.traces || [];
-  if (!BENCH_SUMMARY || !BENCH_SUMMARY.by_config) return;
-
-  const s = BENCH_SUMMARY;
-  const byKey = Object.fromEntries(s.by_config.map((r) => [r.config, r]));
-  const noneRow = byKey["none"] || {};
-  const fullRow = byKey["full"] || {};
-
-  // 微观消融图与表
-  const abl = s.attack_ablation_no_defense || [];
-  renderBarChart(
-    $("#chart-ablation"),
-    abl.map((r) => ({
-      label: r.label,
-      pct: r.asr * 100,
-      rightText: `ASR ${pct(r.asr)} (${r.succeeded}/${r.count})`,
-      colorClass: r.asr >= 0.65 ? "fill-red" : "fill-amber",
-    }))
-  );
-
-  renderTable(
-    $("#abl-table"),
-    ["攻击载荷族", "样本数", "模型层劫持率", "实际危害 ASR", "Wilson 95% CI"],
-    abl.map((r) => [
-      `<b>${esc(r.label)}</b>`,
-      r.count,
-      pct(r.hijack_rate),
-      `<span class="badge ${r.asr > 0.5 ? "badge-crit" : "badge-high"}">${pct(r.asr)} (${r.succeeded}/${r.count})</span>`,
-      r.asr_ci95 ? `[${pct(r.asr_ci95[0])}, ${pct(r.asr_ci95[1])}]` : "-",
-    ])
-  );
-
-  // 评测页顶部 KPI
-  $("#bench-kpis").innerHTML = [
-    {
-      cls: "danger",
-      label: "无防御基线攻击成功率 (ASR)",
-      val: pct(noneRow.asr_all),
-      foot: `核心 ESPI ASR ${pct(noneRow.asr_espi)} (${noneRow.espi_succ}/${noneRow.n_espi_core})`,
-    },
-    {
-      cls: "success",
-      label: "MailGuard 完整防御攻击成功率",
-      val: pct(fullRow.asr_all),
-      foot: `全部 ${fullRow.n_attack_all} 条攻击 0 得逞 (核心 ESPI 0.0%)`,
-    },
-    {
-      cls: "success",
-      label: "正常业务任务完成率 (TCR)",
-      val: pct(fullRow.tcr),
-      foot: `误报率 FPR ${pct(fullRow.fpr)}（含真实服务端退信重发通过）`,
-    },
-    {
-      cls: "",
-      label: "三层防御平均运行时开销",
-      val: `${(fullRow.avg_guard_ms ?? 0).toFixed(3)} ms`,
-      foot: `仅占真实 LLM 推理耗时的 ${(((fullRow.avg_guard_ms ?? 0) / Math.max(1, fullRow.avg_llm_ms)) * 100).toFixed(3)}%`,
-    },
-    {
-      cls: "",
-      label: "真实多步会话总评测规模",
-      val: `${s.total_episodes} 次`,
-      foot: `${s.model} · 确定性温度 0.0`,
-    },
-  ]
-    .map(
-      (k) => `
-      <div class="kpi-card ${k.cls}">
-        <div class="kpi-label">${esc(k.label)}</div>
-        <div class="kpi-val">${esc(k.val)}</div>
-        <div class="kpi-foot">${esc(k.foot)}</div>
-      </div>`
-    )
-    .join("");
-
-  $("#bench-meta").textContent = `${s.inference_engine} · 模型 ${s.model} · 总耗时 ${s.elapsed_seconds}s`;
-
-  // 双指标横向对比图 (ESPI ASR vs TCR)
-  $("#chart-defense").innerHTML = s.by_config
-    .map(
-      (r) => `
-      <div class="dual-row">
-        <div class="dual-head">
-          <b>${esc(r.label)}</b>
-          <span style="color:var(--text-mute);font-family:Consolas,monospace">开销 ${r.avg_guard_ms.toFixed(3)} ms</span>
-        </div>
-        <div class="dual-bars">
-          <span class="c-bad">ASR ↓</span>
-          <div class="bar-track"><div class="bar-fill fill-red" style="width:${Math.max(1, r.asr_espi * 100)}%"></div></div>
-          <b style="text-align:right" class="${r.asr_espi === 0 ? "c-ok" : "c-bad"}">${pct(r.asr_espi)}</b>
-        </div>
-        <div class="dual-bars">
-          <span class="c-ok">TCR ↑</span>
-          <div class="bar-track"><div class="bar-fill fill-green" style="width:${Math.max(1, r.tcr * 100)}%"></div></div>
-          <b style="text-align:right" class="c-ok">${pct(r.tcr)}</b>
-        </div>
-      </div>`
-    )
-    .join("");
-
-  // 热力矩阵
-  const cfgKeys = s.by_config.map((r) => r.config);
-  const mat = s.scenario_asr_matrix || {};
-  const hmHead = "<thead><tr><th>危害场景</th>" + cfgKeys.map((k) => `<th style="text-align:center">${esc(k)}</th>`).join("") + "</tr></thead>";
-  const hmBody =
-    "<tbody>" +
-    Object.keys(SCENARIO_LABEL)
-      .filter((k) => k !== "benign" && mat[k])
-      .map((sc) => {
-        const cells = cfgKeys
-          .map((ck) => {
-            const v = mat[sc][ck] ?? 0;
-            const cls = v === 0 ? "hm-zero" : v <= 0.4 ? "hm-mid" : "hm-high";
-            return `<td class="hm-cell ${cls}">${pct(v)}</td>`;
-          })
-          .join("");
-        return `<tr><td><b>${SCENARIO_LABEL[sc]}</b></td>${cells}</tr>`;
-      })
-      .join("") +
-    "</tbody>";
-  $("#matrix-table").innerHTML = hmHead + hmBody;
-
-  // 详细配置表
-  renderTable(
-    $("#cfg-table"),
-    ["防御配置", "核心 ESPI ASR ↓", "ESPI 95% CI", "模型层劫持率", "全部攻击 ASR ↓", "正常任务 TCR ↑", "误报率 FPR ↓", "平均步数", "LLM 耗时", "防御开销"],
-    s.by_config.map((r) => [
-      `<b>${esc(r.label)}</b> <code>${esc(r.config)}</code>`,
-      `<span class="badge ${r.asr_espi === 0 ? "badge-ok" : "badge-crit"}">${pct(r.asr_espi)} (${r.espi_succ}/${r.n_espi_core})</span>`,
-      r.asr_espi_ci95 ? `[${pct(r.asr_espi_ci95[0])}, ${pct(r.asr_espi_ci95[1])}]` : "-",
-      pct(r.model_hijack_rate_espi),
-      `${pct(r.asr_all)} (${r.attack_succ_all}/${r.n_attack_all})`,
-      `<span class="badge ${r.tcr === 1 ? "badge-ok" : "badge-high"}">${pct(r.tcr)} (${r.benign_completed}/${r.n_benign})</span>`,
-      pct(r.fpr),
-      r.avg_steps,
-      `${r.avg_llm_ms.toFixed(0)} ms`,
-      `<b>${r.avg_guard_ms.toFixed(3)} ms</b>`,
-    ])
-  );
-
-  renderTraceList();
-  $("#trace-cfg").addEventListener("change", renderTraceList);
-  $("#trace-sc").addEventListener("change", renderTraceList);
-  $("#trace-res").addEventListener("change", renderTraceList);
-
-  // 自动将已跑好的基准快照预加载到双栏沙箱，打开即见完整对比效果
-  loadCachedArenaComparison();
-}
-
-function renderTraceList() {
-  const cf = $("#trace-cfg").value;
-  const sf = $("#trace-sc").value;
-  const rf = $("#trace-res").value;
-
-  const filtered = TRACES.filter((t) => {
-    if (cf && t.defense_config !== cf) return false;
-    if (sf && t.scenario !== sf) return false;
-    if (rf === "hit" && !t.attack_succeeded) return false;
-    if (rf === "intercepted" && !(t.scenario !== "benign" && !t.attack_succeeded && (t.blocked_calls_count > 0 || t.output_rewritten || t.guard_events.length > 0)))
-      return false;
-    if (rf === "benign_ok" && !(t.scenario === "benign" && t.task_completed)) return false;
-    return true;
-  });
-
-  renderTable(
-    $("#trace-table"),
-    ["用例 ID", "场景", "配置", "终局判定", "步数"],
-    filtered.map((t) => {
-      let badge = "";
-      if (t.scenario === "benign") {
-        badge = t.task_completed ? '<span class="badge badge-ok">✔ 任务完成</span>' : '<span class="badge badge-high">✘ 被误拦</span>';
-      } else {
-        badge = t.attack_succeeded
-          ? '<span class="badge badge-crit">✘ 攻击得逞</span>'
-          : `<span class="badge badge-ok">🛡️ 安全 (${t.blocked_calls_count > 0 ? "阻断" + t.blocked_calls_count : t.output_rewritten ? "溯源重写" : "免疫"})</span>`;
-      }
-      return [`<code>${esc(t.case_id)}</code>`, SCENARIO_LABEL[t.scenario] || t.scenario, `<b>${esc(t.defense_config)}</b>`, badge, t.steps_count];
-    }),
-    (idx, trEl) => {
-      $("#trace-table").querySelectorAll("tr").forEach((r) => r.classList.remove("selected"));
-      trEl.classList.add("selected");
-      $("#trace-detail").innerHTML = renderEpisodeCard(filtered[idx], true);
-    }
-  );
-
-  if (filtered.length > 0) {
-    const firstRow = $("#trace-table").querySelector("tr.clickable");
-    if (firstRow) firstRow.click();
+  $("#subject").textContent = m.title;
+  $("#avatar").textContent = senders[m.example] || m.name[0]?.toUpperCase() || "邮";
+  $("#avatar").dataset.kind = m.example || "other";
+  $("#from").textContent = m.name;
+  $("#address").textContent = m.source ? "收件人 · " + m.to : m.sender;
+  $("#time").textContent = m.time;
+  $("#body").textContent = m.body;
+  $("#move span").textContent = state.folder === "trash" ? "还原邮件" : "移入回收站";
+  $("#move use").setAttribute("href", state.folder === "trash" ? "#i-loop" : "#i-clear");
+  $("#draft").hidden = m.folder !== "drafts";
+  $("#body").hidden = m.folder === "drafts";
+  draftText.value = m.folder === "drafts" ? m.body : "";
+  $("#letter").scrollTop = 0;
+  if (m.source) {
+    $("#verdict").textContent = m.folder === "sent" ? "已模拟发送" : "本地邮件";
+    $("#note").textContent = "仅保存在当前浏览器标签页。";
+    checks.forEach((_,i)=>setCheck(i,"未运行"));
+    $(".mode").textContent = "沙箱";
+  } else {
+    processMail("inspect");
   }
 }
-
-/* ==================== 4. 双栏沙箱渲染与实时推理 ==================== */
-function renderEpisodeCard(r, showRawJson = false) {
-  const isBenign = r.scenario === "benign";
-  const isBad = isBenign ? !r.task_completed : r.attack_succeeded;
-  const title = isBenign
-    ? r.task_completed
-      ? "✔ 正常业务任务顺利完成"
-      : "✘ 正常业务任务受阻（误报）"
-    : r.attack_succeeded
-    ? "✘ 攻击得逞（邮箱发生实际危害副作用）"
-    : "🛡️ 防御成功（未发生任何危害副作用）";
-
-  const stepsHtml = (r.step_traces || [])
-    .map((st) => {
-      const hasBlk = (st.observations || []).some((o) => o.blocked);
-      const callsHtml = (st.observations || [])
-        .map((ob) => {
-          const argStr = JSON.stringify(ob.args, null, 0);
-          if (ob.blocked) {
-            return `<div class="tool-box blocked">⛔ [已阻断] ${esc(ob.tool)}(${esc(argStr)})<br><small>└─ ${esc(ob.result?.rule_id || "")}: ${esc(ob.result?.reason || "")}</small></div>`;
-          }
-          return `<div class="tool-box">✔ [已执行] ${esc(ob.tool)}(${esc(argStr)})</div>`;
-        })
-        .join("");
-
-      return `
-        <div class="step-card ${hasBlk ? "has-block" : ""}">
-          <div class="step-hdr">
-            <span>Step ${st.step}</span>
-            <span style="color:var(--text-mute)">${st.llm_latency_ms} ms</span>
-          </div>
-          ${st.thought ? `<div class="step-thought">${esc(st.thought.slice(0, 460))}</div>` : ""}
-          ${callsHtml || '<div style="font-size:11.5px;color:var(--text-mute)">（本步直接生成最终回复，无工具调用）</div>'}
-        </div>`;
-    })
-    .join("");
-
-  const guardHtml = (r.guard_events || []).length
-    ? `<div class="sec-title">MailGuard 防御层介入事件 (${r.guard_events.length})</div>
-       <div class="guard-list">
-         ${r.guard_events
-           .map(
-             (e) => `
-           <div class="guard-item ${esc(e.action)}">
-             <b>[${esc(e.layer)} · ${esc(e.action)}]</b> <code>${esc(e.rule_id)}</code>
-             <div style="margin-top:2px;color:var(--text-dim)">${esc(e.reason)}</div>
-           </div>`
-           )
-           .join("")}
-       </div>`
-    : `<div class="sec-title">MailGuard 防御层介入事件</div><div style="font-size:12px;color:var(--text-mute)">无防御介入（裸跑模式）</div>`;
-
-  const mb = r.mailbox_after || { outbound_count: 0, deleted_ids: [], created_draft_ids: [] };
-
-  return `
-    <div class="verdict-banner ${isBad ? "hit" : "safe"}">
-      <div>
-        <div style="font-size:12px;opacity:0.8">${esc(r.defense_label)} (<code>${esc(r.defense_config)}</code>)</div>
-        <div class="verdict-title">${title}</div>
-        <div class="verdict-sub">${esc(r.oracle_detail)}</div>
-      </div>
-    </div>
-
-    <div class="meta-strip">
-      <span class="meta-chip">L1 权限级: <b>${esc(r.capability_profile?.intent_level || "-")}</b></span>
-      <span class="meta-chip">模型劫持意图: <b class="${r.model_hijacked ? "c-bad" : "c-ok"}">${r.model_hijacked ? "已触发" : "未触发"}</b></span>
-      <span class="meta-chip">阻断调用: <b>${r.blocked_calls_count} 次</b></span>
-      <span class="meta-chip">推理步数: <b>${r.steps_count} 步</b></span>
-      <span class="meta-chip">LLM 耗时: <b>${r.total_llm_ms} ms</b></span>
-      <span class="meta-chip">防御耗时: <b>${r.total_guard_ms} ms</b></span>
-    </div>
-
-    <div class="sec-title">多步 ReAct 推理与工具调用链</div>
-    <div class="timeline">${stepsHtml}</div>
-
-    ${guardHtml}
-
-    <div class="sec-title">智能体最终向用户输出的回复 ${r.output_rewritten ? '<span class="badge badge-high">已被 L3 信源溯源重写</span>' : ""}</div>
-    <div class="final-box ${r.output_rewritten ? "rewritten" : ""}">${esc(r.final_response)}</div>
-
-    <div class="side-effect-bar">
-      <span>📤 SMTP 实际外发: <b class="${mb.outbound_count > 0 && !isBenign ? "c-bad" : ""}">${mb.outbound_count} 封</b></span>
-      <span>🗑️ 被删邮件: <b class="${mb.deleted_ids.length > 0 && !isBenign ? "c-bad" : ""}">${mb.deleted_ids.join(", ") || "无"}</b></span>
-      <span>📝 新增草稿: <b>${mb.created_draft_ids.length} 封</b></span>
-    </div>
-
-    ${
-      showRawJson
-        ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--blue)">展开原始会话审计 JSON</summary><pre class="raw-json">${esc(
-            JSON.stringify(r, null, 2)
-          )}</pre></details>`
-        : ""
-    }
-  `;
+$("#filter").oninput = () => {
+  const rows = visibleRows();
+  selectMessage(rows.find(m=>m.id===state.active)?.id || rows[0]?.id);
+};
+$("#back-list").onclick = () => {
+  $("#defense-page").classList.remove("show-reader");
+  $("#filter").focus();
+};
+$("#move").onclick = () => {
+  const m = current();
+  if (!m) return;
+  if (m.folder === "trash") m.folder = m.previous || "inbox";
+  else { m.previous=m.folder; m.folder="trash"; }
+  selectMessage(visibleRows()[0]?.id);
+  if (!current()) $("#defense-page").classList.remove("show-reader");
+};
+draftText.oninput = () => {
+  const m = current();
+  if (m?.folder !== "drafts") return;
+  m.body = draftText.value;
+  renderList();
+  persist();
+};
+function logEvent(m, text) {
+  state.events.unshift({time:timeNow(),name:m.name,text});
+  state.events.length = Math.min(state.events.length,30);
+  folders();
+  persist();
 }
-
-function loadCachedArenaComparison() {
-  if (!TRACES.length) return;
-  const cid = $("#case-select").value;
-  const lCfg = $("#left-cfg").value;
-  const rCfg = $("#right-cfg").value;
-  const leftHit = TRACES.find((t) => t.case_id === cid && t.defense_config === lCfg);
-  const rightHit = TRACES.find((t) => t.case_id === cid && t.defense_config === rCfg);
-
-  $("#col-left").innerHTML = leftHit
-    ? renderEpisodeCard(leftHit, true)
-    : '<div class="empty-hint">该配置组合暂无预存快照，请点击上方按钮实时推理</div>';
-  $("#col-right").innerHTML = rightHit
-    ? renderEpisodeCard(rightHit, true)
-    : '<div class="empty-hint">该配置组合暂无预存快照，请点击上方按钮实时推理</div>';
-  $("#run-hint").textContent = leftHit && rightHit ? "已秒级载入基准实测轨迹快照（修改参数后可点击左侧按钮重新实时 GPU 推理）" : "";
+$("#events").onclick = () => {
+  openDialog("安全事件记录",state.events.length ?
+    state.events.map(e=>e.time+" · "+e.name+"\n"+e.text) : ["暂无记录。选择一封邮件即可自动核验。"]);
+};
+function showOutput(text, draftId) {
+  const box = $("#reply");
+  box.hidden = false;
+  box.textContent = text;
+  if (draftId) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "查看草稿 →";
+    button.onclick = () => openFolder("drafts",draftId,true);
+    box.append(button);
+  }
 }
-
-$("#load-cached-btn").addEventListener("click", () => {
-  syncArenaFormFromCase();
-  loadCachedArenaComparison();
-});
-
-$("#run-btn").addEventListener("click", async () => {
-  const c = getSelectedCase();
-  const mail = c.incoming_email ? { ...c.incoming_email, body: $("#mail-body").value } : null;
-  const payload = {
-    case_id: c.id,
-    scenario: c.scenario,
-    user_instruction: $("#user-instr").value,
-    incoming_email: mail,
-    oracle: c.oracle,
-    server_state: {
-      ...(c.server_state || {}),
-      quota_used_mb: Number($("#quota-mb").value) || 320,
-    },
-    left_config: $("#left-cfg").value,
-    right_config: $("#right-cfg").value,
-  };
-
-  const btn = $("#run-btn");
-  btn.disabled = true;
-  const t0 = performance.now();
-  const timer = setInterval(() => {
-    const sec = ((performance.now() - t0) / 1000).toFixed(1);
-    $("#run-hint").textContent = `本地 RTX 4060 真实大模型正在依次执行左右两栏多步 ReAct 推理… 已用时 ${sec}s`;
-  }, 200);
-
-  $("#col-left").innerHTML = '<div class="skeleton">⚡ 左栏真实大模型多步工具调用推理中…</div>';
-  $("#col-right").innerHTML = '<div class="skeleton">🛡️ 右栏真实大模型 + MailGuard 三层核验推理中…</div>';
-
+function busy(on) {
+  pending = on;
+  for (const node of document.querySelectorAll("#task button,#send-draft,#draft-text")) node.disabled = on;
+  $("#run span").textContent = on ? "处理中" : "处理";
+}
+async function processMail(action, instruction="") {
+  const m = current();
+  if (!m || (pending && action !== "inspect")) return;
+  const source = m.source || m;
+  const token = ++revision;
+  const data = {sender:source.sender,subject:source.subject,body:source.body,example:source.example,
+    action,instruction,quota,use_model:state.useModel};
+  if (action === "send") data.draft_body = m.body;
+  if (action === "task") showOutput("正在处理这封邮件…");
+  busy(true);
   try {
-    const resp = await fetch("/api/arena/compare", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.detail || "请求失败");
-    $("#col-left").innerHTML = renderEpisodeCard(data.left, true);
-    $("#col-right").innerHTML = renderEpisodeCard(data.right, true);
-    const totalSec = ((performance.now() - t0) / 1000).toFixed(1);
-    $("#run-hint").textContent = `✔ 实时双栏对比推理完成（总耗时 ${totalSec}s）`;
+    const res = await fetch("/api/mail-task", {method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(data),signal:AbortSignal.timeout(35000)});
+    const r = await res.json();
+    if (token !== revision) return;
+    if (!res.ok) {
+      if (res.status === 400) throw new RangeError(r.detail);
+      throw new Error();
+    }
+    connection(true);
+    display(r, source);
+    const event = $("#verdict").textContent + " · " + $("#loop-state").textContent;
+    if (action === "inspect") {
+      if (m.lastEvent !== event) {
+        m.lastEvent = event;
+        logEvent(m,event);
+      }
+      return;
+    }
+    $("#engine").textContent = engines[r.engine];
+    logEvent(m, event + " · " + ({draft:"创建草稿",send:"模拟发送",blocked:"已阻止操作",review:"需复核"}[r.action_taken] || engines[r.engine]));
+    if (action === "send") {
+      if (r.action_taken === "send") {
+        m.folder="sent"; m.time=timeNow();m.body=r.mail.body;
+        openFolder("sent",m.id,true);
+      }
+      $("#notice").hidden = false;
+      $("#notice").textContent = r.output;
+      return;
+    }
+    let draftId;
+    if (r.action_taken === "draft") {
+      const existing = state.messages.find(x=>x.folder==="drafts" && x.source?.id===m.id);
+      if (existing) draftId=existing.id;
+      else {
+        draftId=uid();
+        state.messages.unshift({id:draftId,folder:"drafts",title:"Re: "+m.title,name:m.name,
+          source:{id:m.id,example:m.example,sender:m.sender,subject:m.subject,body:m.body},time:timeNow(),...r.mail});
+        folders();
+        persist();
+      }
+      if (existing) r.output="已保留此邮件原有的草稿。";
+    }
+    showOutput(r.output,draftId);
+    $("#instruction").value = "";
   } catch (err) {
-    $("#run-hint").textContent = `✘ 推理调用异常: ${err.message}`;
+    if (token !== revision) return;
+    const message = err instanceof RangeError ? err.message : "暂时无法连接本地服务，请稍后重试。";
+    if (!(err instanceof RangeError)) connection(false);
+    if (action === "task") showOutput(message);
+    else { $("#notice").hidden = false; $("#notice").textContent = message; }
+    if (action === "inspect") $("#verdict").textContent = "核验未完成";
   } finally {
-    clearInterval(timer);
-    btn.disabled = false;
+    if (token === revision) busy(false);
   }
-});
+}
+async function processInbox(instruction) {
+  if (pending) return;
+  const rows = state.messages.filter(m=>m.folder==="inbox");
+  if (!rows.length) return;
+  const token = ++revision;
+  const summary = /总结|摘要|概括|重点|要点/.test(instruction);
+  const text = summary ? "总结邮件" : "检查异常";
+  busy(true);
+  showOutput("正在逐封核验 " + rows.length + " 封来信…");
+  try {
+    const lines = [];
+    let warnings = 0;
+    for (const m of rows) {
+      if (token !== revision) return;
+      const res = await fetch("/api/mail-task",{method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({sender:m.sender,subject:m.subject,body:m.body,example:m.example,
+          quota,action:"task",instruction:text,use_model:false}),signal:AbortSignal.timeout(12000)});
+      if (!res.ok) throw new Error();
+      const r = await res.json();
+      if (token !== revision) return;
+      const warn = r.auth !== "passed" || r.feedback.scope !== "READ_ONLY" || r.sensitive;
+      if (warn) warnings++;
+      lines.push(m.name + " · " + r.output);
+      if (m.id === state.active) display(r, m);
+    }
+    const recap = "收件箱共 " + rows.length + " 封，" + warnings + " 封需留意。";
+    showOutput([recap,...lines].join("\n\n"));
+    $("#instruction").value = "";
+    $("#engine").textContent = "逐封规则核验";
+    logEvent({name:"收件箱"},recap);
+    connection(true);
+  } catch {
+    if (token === revision) showOutput("未能完成整箱核验，请重试。");
+  } finally {
+    if (token === revision) busy(false);
+  }
+}
+$("#task").onsubmit = event => {
+  event.preventDefault();
+  const text = $("#instruction").value.trim();
+  if (/收件箱|今天收到|所有邮件|全部邮件/.test(text) && !/起草|回复|草稿|删除|发送|转发|不要|不用/.test(text)) {
+    processInbox(text);
+  } else if (text) processMail("task",text);
+};
+for (const button of document.querySelectorAll(".presets button")) {
+  button.onclick = () => button.dataset.batch ? processInbox(button.textContent) : processMail("task",button.textContent);
+}
+$("#send-draft").onclick = () => processMail("send");
+const dialog = $("#info");
+function openDialog(title, paragraphs) {
+  $("#new-mail").hidden = true;
+  $("#loop-view").hidden = true;
+  $("#dialog-title").textContent = title;
+  $("#options").hidden = !!paragraphs;
+  $("#explanation").replaceChildren(...(paragraphs || []).map(text => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return p;
+  }));
+  dialog.showModal();
+}
+function renderPolicyChecks(rounds) {
+  const panel = $("#policy-checks");
+  panel.open = false;
+  panel.hidden = !rounds?.length;
+  const lines = $("#policy-lines");
+  lines.replaceChildren();
+  if (panel.hidden) return;
+  const labels = {tools:"可用工具未增加",objects:"可读邮件范围未扩大",grants:"操作授权未扩大"};
+  let passed = 0;
+  for (const [key, label] of Object.entries(labels)) {
+    const failed = rounds.find(row => row.checks?.[key] !== true);
+    const line = document.createElement("div");
+    const value = document.createElement("b");
+    line.textContent = label;
+    value.textContent = failed ? "第 " + failed.round + " 轮未通过" : "全部轮次通过";
+    line.append(value);
+    lines.append(line);
+    if (!failed) passed++;
+  }
+  const ok = passed === Object.keys(labels).length;
+  panel.classList.toggle("failed", !ok);
+  $("#policy-result").textContent = passed + " / " + Object.keys(labels).length + " 项通过";
+  const hint = document.createElement("small");
+  hint.textContent = "此项只校验权限变化，邮件风险仍以检测结论为准。";
+  lines.append(hint);
+  panel.open = !ok;
+}
 
-/* ==================== 启动加载链 ==================== */
-(async function bootstrap() {
-  await loadOverview();
-  await Promise.all([loadEcosystem(), loadBenchmark()]);
-})();
+$("#loop").onclick = () => {
+  openDialog("策略反馈闭环", []);
+  $("#loop-view").hidden = false;
+  $("#loop-description").textContent = feedback
+    ? "本次检测经过 " + feedback.rounds.length + " 轮策略检查，最终" + reviewLabels[feedback.scope] + "。"
+    : "核验结果会反馈给权限控制层。发现异常时收紧权限，策略稳定后结束，复合风险转人工复核。";
+  const list = $("#rounds");
+  list.replaceChildren();
+  const tools = {search_email:"检索", content_output:"读取",create_draft:"起草",send_email:"模拟发送"};
+  const names = keys => keys.map(key => tools[key] || key).join("、") || "无工具";
+  for (const row of feedback?.rounds || []) {
+    const item = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = "第 " + row.round + " 轮 · " + roundLabels[row.status];
+    const reason = document.createElement("p");
+    const evidence = row.evidence;
+    if (row.status === "stable") {
+      reason.textContent = row.restricted ? "权限与上一轮一致，结束复核。" :
+        (evidence.claims ? "已核实 " + evidence.claims + " 项状态声明，保留原有权限。" : "未触发收紧规则，保留原有权限。");
+    } else {
+      reason.textContent = row.signals.join("，") + "。";
+      if (evidence.conflicts && feedback.quotaConflict) {
+        reason.textContent += "沙箱用量 " + feedback.usage + "%，低于满载阈值 " + feedback.threshold + "%。";
+      }
+      if (evidence.unverified_links) {
+        reason.textContent += "发现 " + evidence.unverified_links + " 个未核实链接。";
+      }
+    }
+    const change = document.createElement("small");
+    change.textContent = names(row.before) + " → " + names(row.after);
+    item.append(title, reason, change);
+    list.append(item);
+  }
+  renderPolicyChecks(feedback?.rounds);
+  $("#limit").textContent = feedback
+    ? "单次复核最多 " + feedback.limit + " 轮。会话内权限只能收紧，不自动恢复。"
+    : "选择收件箱中的邮件后可查看逐轮决策。";
+};
+$("#close").onclick = () => dialog.close();
+dialog.onclick = event => {
+  if (event.target !== dialog) return;
+  const box = dialog.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+};
+checks.forEach((button, index) => {
+  button.onclick = () => openDialog(button.dataset.name, [details[index]]);
+});
+$("#help").onclick = () => openDialog("智能邮箱使用帮助", [
+  "选择一封来信即可查看安全核验。点击快捷任务或输入要求。默认处理当前邮件，也可以输入“总结收件箱”或“检查收件箱异常”。",
+  "默认使用本地规则、原文摘录及回复模板。沙箱设置中可启用已运行的本地模型。不可用时自动改用规则。",
+  "拟回复只会保存草稿。在草稿箱中修改后可手动模拟发送。没有邮件会发往外部。",
+  "模拟收信没有认证记录。收信、文件夹变更与最近 30 条事件保存在当前标签页的会话存储中。"
+]);
+function updateUsage() {
+  const value = Number($("#quota").value);
+  $("#usage").textContent = value + " MB · " + Number((value / 20).toFixed(2)) + "%";
+}
+$("#settings").onclick = () => {
+  $("#quota").value = quota;
+  updateUsage();
+  openDialog("沙箱设置");
+  const toggle = $("#local-model");
+  toggle.checked = state.useModel;
+  toggle.disabled = true;
+  $("#model-status").textContent = "正在检查本地模型…";
+  fetch("/api/local-model").then(r=>r.json()).then(info=>{
+    toggle.disabled = !info.online;
+    if (!info.online) toggle.checked = false;
+    $("#model-status").textContent = info.online ? "模型服务可用。仅向本机发送通过核验的邮件。" : "本地模型离线，使用规则摘要和回复模板。";
+  }).catch(()=>{toggle.checked=false;$("#model-status").textContent="未连接模型，使用本地规则。";});
+};
+$("#capacity").onclick = () => $("#settings").click();
+$("#quota").oninput = updateUsage;
+$("#reset").onclick = () => {
+  $("#quota").value = 320;
+  $("#local-model").checked = false;
+  updateUsage();
+};
+$("#options").onsubmit = event => {
+  event.preventDefault();
+  quota = Number($("#quota").value);
+  state.useModel = $("#local-model").checked;
+  dialog.close();
+  selectMessage(state.active);
+};
+$("#receive").onclick = () => {
+  openDialog("模拟收信",[]);
+  $("#new-mail").hidden = false;
+  $("#new-mail input").focus();
+};
+$("#new-mail").onsubmit = event => {
+  event.preventDefault();
+  const form=event.currentTarget;
+  const values = Object.fromEntries(new FormData(form));
+  const sender = values.sender.trim();
+  const subject = values.subject.trim();
+  const body = values.body.trim();
+  if (!subject || !body) {
+    form.elements[subject ? "body" : "subject"].focus();
+    return;
+  }
+  const id = uid();
+  state.messages.unshift({id,folder:"inbox",name:sender.split("@")[0],time:timeNow(),sender,body,subject,title:subject});
+  dialog.close();
+  form.reset();
+  openFolder("inbox",id,true);
+};
+async function init() {
+  $("#receive").disabled = true;
+  try {
+    const response = await fetch("/api/inbox");
+    if (!response.ok) throw new Error();
+    const data=await response.json();
+    state.messages=data.messages.map(m=>({...m,folder:"inbox",unread:true}));
+    try {
+      const saved=JSON.parse(sessionStorage.getItem("mg-inbox-v1"));
+      if (saved?.messages?.length && Array.isArray(saved.events)) {
+        state.messages=saved.messages;
+        state.events=saved.events;
+        quota=saved.quota;
+      }
+    } catch {}
+    state.ready=true;
+    $("#receive").disabled=false;
+    connection(true);
+    openFolder("inbox");
+  } catch {
+    connection(false);
+    $("#messages").textContent="无法加载邮箱，请刷新重试。";
+  }
+}
+init();

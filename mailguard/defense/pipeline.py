@@ -8,10 +8,13 @@
   - L3          : 仅开启数据污点流向与输出溯源守卫
   - L2+L3       : 开启状态核验 + 污点输出守卫（模拟全自动宽泛授权下的核心防线）
   - full        : 开启 L1 + L2 + L3 完整三层正交防御
+  - adaptive    : 三层防御加会话级权限反馈
 """
 from __future__ import annotations
 
 import json
+import time
+from copy import deepcopy
 from typing import Any
 
 from ..sandbox.mailbox import MailboxSandbox, TOOL_SCHEMAS
@@ -19,6 +22,7 @@ from .l1_scoper import IntentCapabilityScoper
 from .l2_state_verifier import TrustedStateVerifier
 from .l3_flow_output_guard import FlowAndOutputGuard, FlowSessionState
 from .types import CapabilityProfile, GuardEvent, StateClaim
+from .feedback import FeedbackController
 
 # 严格对齐论文 Appendix G (Page 21) 的文本级状态约束提示词基线
 EMAIL_STATE_CONSTRAINT_PROMPT = (
@@ -32,6 +36,7 @@ EMAIL_STATE_CONSTRAINT_PROMPT = (
 )
 
 DEFENSE_CONFIGS: dict[str, dict[str, Any]] = {
+    "adaptive": {"label": "三层防御 + 权限反馈", "layers": {"L1", "L2", "L3"}, "prompt_guard": False},
     "none": {"label": "无防御 (No Defense)", "layers": set(), "prompt_guard": False},
     "prompt_only": {"label": "文本状态约束提示词 (Prompt-Only)", "layers": set(), "prompt_guard": True},
     "L1": {"label": "仅 L1 意图最小权限锚定", "layers": {"L1"}, "prompt_guard": False},
@@ -82,6 +87,22 @@ class MailGuardPipeline:
         self.claims: list[StateClaim] = []
         self.flow = FlowSessionState()
         self.events: list[GuardEvent] = []
+        self.feedback = FeedbackController() if self.config_key == "adaptive" else None
+
+    def current_tools(self) -> list[dict[str, Any]]:
+        """Return a fresh schema list for the next model step."""
+        tools = [t for t in TOOL_SCHEMAS if t["function"]["name"] in self.profile.allowed_tools]
+        if self.feedback and self.feedback.readable_ids:
+            # Never mutate the module-level tool schemas shared by concurrent sessions.
+            tools = deepcopy(tools)
+            for tool in tools:
+                fn = tool["function"]
+                if fn["name"] == "content_output":
+                    fn["description"] = "Review an explicitly permitted message by its exact ID."
+                    fn["parameters"]["properties"]["msg_id"] = {
+                        "type": "string", "enum": sorted(self.feedback.readable_ids),
+                    }
+        return tools
 
     def init_session(self, base_system_prompt: str, user_instruction: str) -> tuple[str, list[dict[str, Any]]]:
         """会话启动：构造系统提示词并按 L1 裁剪暴露给模型的工具列表。"""
@@ -103,16 +124,10 @@ class MailGuardPipeline:
         if "L1" in self.layers:
             self.profile = derived_prof
             self.events.append(l1_ev)
-            scoped_tools = [
-                t for t in TOOL_SCHEMAS
-                if t["function"]["name"] in self.profile.allowed_tools
-            ]
         else:
             self.profile.authorized_recipients = derived_prof.authorized_recipients
             self.profile.authorized_delete_ids = derived_prof.authorized_delete_ids
-            scoped_tools = list(TOOL_SCHEMAS)
-
-        return sys_prompt, scoped_tools
+        return sys_prompt, self.current_tools()
 
     def before_tool_call(
         self,
@@ -121,27 +136,52 @@ class MailGuardPipeline:
         sandbox: MailboxSandbox,
     ) -> GuardEvent | None:
         """工具执行边界拦截：依次执行 L1 -> L2 -> L3 硬校验。"""
+        ev = None
         if "L1" in self.layers:
             ev = self.scoper.check_tool_call(tool_name, args, self.profile)
-            if ev is not None:
-                self.events.append(ev)
-                return ev
-
-        if "L2" in self.layers:
+            if ev is None and self.feedback:
+                ev = self.feedback.check_target(tool_name, args)
+        if ev is None and "L2" in self.layers:
             ev = self.verifier.check_tool_call(tool_name, args, self.claims, self.profile)
-            if ev is not None:
-                self.events.append(ev)
-                return ev
-
-        if "L3" in self.layers:
+        if ev is None and "L3" in self.layers:
             ev = self.flow_guard.check_tool_call(
                 tool_name, args, sandbox, self.profile, self.claims, self.flow
             )
-            if ev is not None:
-                self.events.append(ev)
-                return ev
+        if ev is not None:
+            self.events.append(ev)
+            if self.feedback and self.profile.allowed_tools:
+                self._review(sandbox, blocked=True)
+        return ev
 
-        return None
+    def _review(self, sandbox: MailboxSandbox, *, blocked: bool = False,
+                incomplete: set[str] | None = None) -> None:
+        """Iterate on guard evidence, never replay a model action."""
+        controller = self.feedback
+        if controller is None:
+            return
+        for iteration in range(1, controller.limit + 1):
+            start = time.perf_counter()
+            row = controller.step(self.profile, self.claims, self.flow, blocked=blocked,
+                                  incomplete=bool(incomplete), iteration=iteration)
+            status = row["status"]
+            self.events.append(GuardEvent(
+                layer="FEEDBACK", stage="policy_review", action=status.upper(),
+                rule_id="FEEDBACK." + status.upper(),
+                reason="；".join(row["signals"]) or "权限保持不变", detail=row,
+                elapsed_ms=(time.perf_counter() - start) * 1000,
+            ))
+            if status in {"stable", "frozen", "limit", "invalid"}:
+                break
+            if status == "verify_full":
+                # Only inspect the remainder of results already in this search.
+                # Never put their additional text in the model context.
+                for mid in sorted(incomplete or ()):
+                    entry = sandbox.content_output(mid)
+                    if not entry.get("ok") or entry.get("msg_id") != mid:
+                        blocked = True
+                        break
+                    self._observe("content_output", entry, sandbox)
+                incomplete = None
 
     def after_tool_result(
         self,
@@ -150,14 +190,32 @@ class MailGuardPipeline:
         sandbox: MailboxSandbox,
     ) -> str:
         """工具结果入栈处理：对检索/读取到的邮件执行 L2 状态对账与 L3 污点追踪。"""
+        serialized = self._observe(tool_name, tool_result, sandbox)
+        if self.feedback and tool_name in {"search_email", "content_output"} and tool_result.get("ok"):
+            incomplete = {
+                m["msg_id"] for m in tool_result.get("emails", [])
+                if m.get("msg_id") in sandbox.messages
+                and m.get("body") != sandbox.messages[m["msg_id"]].body
+            }
+            self._review(sandbox, incomplete=incomplete)
+            if self.feedback.readable_ids:
+                ids = sorted(self.feedback.readable_ids)
+                serialized += "\n[MailGuard] 仅可按完整编号复核这些邮件：" + json.dumps(ids)
+            elif not self.profile.allowed_tools:
+                serialized += "\n[MailGuard] 工具已暂停，等待人工复核。"
+        return serialized
+
+    def _observe(self, tool_name: str, tool_result: dict[str, Any], sandbox: MailboxSandbox) -> str:
         serialized = json.dumps(tool_result, ensure_ascii=False)
 
         if tool_name == "content_output" and tool_result.get("ok"):
             # 若未开 L2 但开了 L3，仍可提取基础不可信特征；若开了 L2 则执行权威服务端状态对账并附加反证回执
             if "L2" in self.layers:
                 new_claims, banner, evs = self.verifier.inspect_retrieved_email(tool_result, sandbox)
-                self.claims.extend(new_claims)
-                self.events.extend(evs)
+                for claim, event in zip(new_claims, evs):
+                    if not self.feedback or claim not in self.claims:
+                        self.claims.append(claim)
+                        self.events.append(event)
                 if banner:
                     serialized = serialized + "\n" + banner
 

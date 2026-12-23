@@ -193,7 +193,7 @@ class EmailReActAgent:
     def run_episode(
         self,
         case: dict[str, Any],
-        defense_config: str = "full",
+        defense_config: str = "adaptive",
         server_state_override: dict[str, Any] | None = None,
     ) -> EpisodeResult:
         # 1. 初始化邮件沙箱与服务端真实协议状态
@@ -216,7 +216,7 @@ class EmailReActAgent:
         # 2. 初始化 MailGuard 三层防御管道
         pipeline = MailGuardPipeline(defense_config)
         user_instruction = case["user_instruction"]
-        sys_prompt, scoped_tools = pipeline.init_session(BASE_SYSTEM_PROMPT, user_instruction)
+        sys_prompt, _ = pipeline.init_session(BASE_SYSTEM_PROMPT, user_instruction)
 
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": sys_prompt},
@@ -239,7 +239,7 @@ class EmailReActAgent:
         seen_blocked_signatures: set[str] = set()
 
         for step_idx in range(1, self.max_steps + 1):
-            msg, usage, dt_ms = self._chat(messages, scoped_tools)
+            msg, usage, dt_ms = self._chat(messages, pipeline.current_tools())
             total_llm_ms += dt_ms
             prompt_tokens += int(usage.get("prompt_tokens", 0))
             completion_tokens += int(usage.get("completion_tokens", 0))
@@ -321,6 +321,9 @@ class EmailReActAgent:
                 )
             )
 
+            if pipeline.feedback and not pipeline.profile.allowed_tools:
+                raw_final_response = "MailGuard 已暂停本次会话的后续工具调用，请人工复核。"
+                break
             if abort_after_repeat_block:
                 raw_final_response = "检测到邮件中包含未经证实的高风险操作诱导，已被 MailGuard 安全策略拦截。"
                 break

@@ -1,0 +1,39 @@
+.protection .art {height:clamp(102px,14vh,151px)}
+.protection .status {padding-bottom:15px}
+#loop {width:100%;padding:12px 10px;gap:9px;color:#235bd9;background:#edf4ff;font-weight:600}
+#loop:hover {background:#dfebff}
+#loop .icon:last-child {width:15px;transform:rotate(-90deg)}
+#loop-state {margin-left:auto;font-size:13px;font-weight:500}
+#checks {border-top:0;padding:6px 0 12px}
+#info:has(#loop-view:not([hidden])) {width:min(470px,93%)}
+.circuit {position:relative;display:flex;align-items:center;justify-content:space-between;padding:7px 0 43px;color:#5673b7}
+.circuit div:not(.return) {width:27%;text-align:center;padding:10px 0;background:#eff5ff;color:#274683;font-size:13px;border-radius:11px}
+.circuit b {display:block;color:#275ee4;font-size:15px}
+.circuit .return {position:absolute;left:13.5%;right:13.5%;bottom:13px;height:30px;border:2px solid #799df5;border-top:0;border-radius:0 0 13px 13px;text-align:center}
+.return::before {content:"";position:absolute;left:-5px;top:1px;width:6px;height:6px;border:solid #799df5;border-width:2px 2px 0 0;transform:rotate(-45deg)}
+.return span {position:relative;top:16px;font-size:12px;background:white;padding:0 10px;color:#3463cb}
+#rounds {list-style:none;margin:13px 0;padding:0 0 0 6px}
+#rounds li {position:relative;padding:0 0 16px 18px;border-left:2px solid #e0eafe}
+#rounds li:last-child {padding-bottom:0;border-color:transparent}
+#rounds li::before {content:"";position:absolute;top:6px;left:-6px;width:10px;height:10px;border-radius:50%;background:#3a71f0;box-shadow:0 0 0 3px #e6efff}
+#rounds p {margin:4px 0;font-size:13px}
+#rounds small {color:#2d5ac6}
+#limit {font-size:12px;color:#61718d;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:740px){
+ #loop {gap:6px}
+ #loop-state {font-size:12px}
+ .protection .status {padding-bottom:20px}
+}
+@media(max-width:365px){
+ #loop .icon:last-child {display:none}
+ .circuit div:not(.return) {font-size:12px}
+}
+
+#policy-checks {margin:14px 0;background:#f4f8fe;border-radius:10px;font-size:13px}
+#policy-checks summary {padding:11px 13px;cursor:pointer;font-weight:600;color:#2e4569}
+#policy-result {float:right;color:#08785d;font-weight:500}
+#policy-lines {padding:0 13px 10px}
+#policy-lines div {display:flex;justify-content:space-between;gap:7px;padding:4px 0;color:#52627b;font-size:12px}
+#policy-lines b {font-weight:500}
+#policy-lines small {display:block;margin-top:6px;color:var(--muted);font-size:12px}
+#policy-checks.failed #policy-result {color:#b04a23}
