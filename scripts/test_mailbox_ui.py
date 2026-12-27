@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mailguard.webui.assistant import inbox, handle_task
+from mailguard.webui.workbench import confirm_send
 
 
 class TestMailboxTasks(unittest.TestCase):
@@ -25,7 +26,10 @@ class TestMailboxTasks(unittest.TestCase):
         draft = self.task("meeting", "拟回复")
         self.assertEqual(draft["action_taken"], "draft")
         self.assertEqual(draft["feedback"]["scope"], "DRAFT_ONLY")
-        sent = handle_task(dict(self.samples["meeting"], action="send", draft_body="会议安排已收到。"))
+        preview = handle_task(dict(self.samples["meeting"], action="send", draft_body="会议安排已收到。"))
+        self.assertEqual(preview["action_taken"], "preview")
+        self.assertIsNone(preview["transaction"]["actions"][0]["receipt"])
+        sent = confirm_send({"id":preview["transaction"]["id"]})
         self.assertEqual(sent["action_taken"], "send")
         self.assertEqual(sent["mail"]["to"], self.samples["meeting"]["sender"])
         self.assertEqual(sent["mail"]["body"], "会议安排已收到。")

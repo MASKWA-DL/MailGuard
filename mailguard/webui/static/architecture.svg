@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="880" viewBox="0 0 1400 880" role="img" aria-labelledby="title desc">
-  <title id="title">MailGuard 智能邮箱防御架构</title>
-  <desc id="desc">单封邮件先核验权限、状态和数据流向。启用收件箱关联后，仅直接相连且风险证据互补的来信会触发额外复核。对照推演在独立沙箱中运行，不能变更当前授权。</desc>
+  <title id="title">MailGuard 2.0 任务级事务防御架构</title>
+  <desc id="desc">任务契约限定权限，证据图记录依赖，计划进入影子邮箱。独立提交门复验后在沙箱执行，回执和状态变化反馈给证据图。反事实推演仅用于解释。</desc>
   <defs>
     <marker id="blue" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#3261cf"/></marker>
     <marker id="teal" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#078271"/></marker>
@@ -20,65 +20,56 @@
   <path d="M51 33L74 24L97 33V52Q97 69 74 81Q51 69 51 52Z" fill="#3261cf"/>
   <path d="M59 40H89V60H59Z M59 40L74 52L89 40" stroke="white" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
   <text x="111" y="63" class="brand">MailGuard</text>
-  <text x="313" y="64" class="title">智能邮箱防御架构</text>
-  <text x="1344" y="61" text-anchor="end" class="hint">本地沙箱  /  智能邮箱与测试分析</text>
-  <rect x="40" y="106" width="1320" height="346" rx="22" fill="#eff5ff"/>
-  <text x="72" y="149" class="section blue">01　单封邮件的权限反馈</text>
-  <text x="1326" y="148" text-anchor="end" class="hint">每封信独立核验，单次最多四轮</text>
-  <path class="flow" d="M311 277H342V222H371"/>
-  <path class="flow" d="M342 277V332H371"/>
-  <path class="flow" d="M666 222H698V277H732"/>
-  <path class="flow" d="M666 332H698V277"/>
-  <path class="flow" d="M1015 277H1082"/>
-  <path class="flow" d="M796 347V409H191V349"/>
-  <rect x="337" y="388" width="320" height="37" rx="12" fill="#eff5ff"/>
-  <text x="497" y="415" text-anchor="middle" class="hint blue">权限取交集，只能保持或收紧</text>
-  <rect x="72" y="205" width="239" height="142" class="box" rx="15"/>
-  <text x="94" y="245" class="label blue">L1　最小权限</text>
-  <text x="94" y="283" class="hint">识别用户任务</text>
-  <text x="94" y="313" class="hint">限定工具与操作对象</text>
-  <rect x="373" y="176" width="293" height="92" class="box" rx="14"/>
-  <text x="394" y="213" class="label blue">L2　可信状态核验</text>
-  <text x="394" y="244" class="hint">比对沙箱记录与发件认证</text>
-  <rect x="373" y="286" width="293" height="92" class="box" rx="14"/>
-  <text x="394" y="323" class="label blue">L3　数据流向与溯源</text>
-  <text x="394" y="354" class="hint">标记敏感数据和不可信链接</text>
-  <rect x="734" y="205" width="281" height="142" fill="#2658c6" rx="15"/>
-  <text x="758" y="245" class="label white">动态权限控制器</text>
-  <text x="758" y="283" class="hint white">汇总证据，更新授权快照</text>
-  <text x="758" y="313" class="hint white">校验权限变化与收敛条件</text>
-  <rect x="1084" y="205" width="244" height="142" class="box" rx="15"/>
-  <text x="1106" y="245" class="label blue">执行前校验</text>
-  <text x="1106" y="283" class="hint">按最终权限处理任务</text>
-  <text x="1106" y="313" class="hint">或暂停工具，转人工</text>
-  <rect x="40" y="475" width="1320" height="214" rx="22" fill="#eaf8f5"/>
-  <text x="72" y="519" class="section green">02　跨邮件关联复核</text>
-  <path class="feed" d="M943 544V349"/>
-  <text x="964" y="407" class="hint green">仅向相关邮件反馈一次</text>
-  <rect x="72" y="544" width="239" height="112" rx="14" class="box2"/>
-  <text x="94" y="586" class="label green">收件箱快照</text>
-  <text x="94" y="623" class="hint">汇总各信的独立证据</text>
-  <path class="feed" d="M311 600H371"/>
-  <rect x="373" y="544" width="293" height="112" rx="14" class="box2"/>
-  <text x="394" y="586" class="label green">建立倒排索引</text>
-  <text x="394" y="623" class="hint">按完整链接或发件地址匹配</text>
-  <path class="feed" d="M666 600H732"/>
-  <rect x="734" y="544" width="594" height="112" rx="14" class="box2"/>
-  <text x="758" y="586" class="label green">只检查直接关联，禁止风险沿关系链传播</text>
-  <text x="758" y="623" class="hint">未认证来信中，一封状态核验未通过，另一封含未核实链接</text>
-  <path class="read" d="M191 656V715"/>
-  <rect x="40" y="717" width="889" height="128" rx="18" fill="#f5f7fb" stroke="#d4dfef"/>
-  <text x="72" y="757" class="section">03　只读对照推演</text>
-  <text x="896" y="756" text-anchor="end" class="small">独立沙箱 · 不回写权限</text>
-  <text x="72" y="809" class="hint">完整快照</text>
-  <text x="196" y="809" class="label">与</text>
-  <text x="253" y="809" class="hint">排除一封后的快照</text>
-  <path class="read" d="M433 802H488"/>
-  <text x="504" y="809" class="hint">分别重算</text>
-  <path class="read" d="M604 802H655"/>
-  <text x="672" y="809" class="hint">比较其余邮件权限</text>
-  <rect x="949" y="717" width="411" height="128" rx="18" fill="#f5f7fb" stroke="#d4dfef"/>
-  <text x="979" y="757" class="section">测试分析系统</text>
-  <text x="979" y="792" class="hint">开源仓库审计 · 历史评测 · 会话记录</text>
-  <text x="979" y="823" class="small">历史评测未覆盖新增的反馈与关联机制</text>
+  <text x="313" y="64" class="title">2.0　任务级事务防御架构</text>
+  <text x="1344" y="61" text-anchor="end" class="hint">智能邮箱与 ReAct　/　仅本地沙箱</text>
+  <rect x="40" y="106" width="1320" height="278" rx="22" fill="#eff5ff"/>
+  <text x="72" y="149" class="section blue">01　用户授权与证据依赖</text>
+  <text x="1326" y="148" text-anchor="end" class="hint">模型可以提出计划，不能授予权限</text>
+  <rect x="72" y="176" width="290" height="84" class="box" rx="14"/>
+  <text x="92" y="209" class="label blue">L1　冻结任务契约</text>
+  <text x="92" y="239" class="hint">操作、目标、来源和有效期</text>
+  <rect x="72" y="276" width="290" height="84" class="box" rx="14"/>
+  <text x="92" y="309" class="label blue">L2 状态核验　L3 数据溯源</text>
+  <text x="92" y="339" class="hint">声明与事实分离，保留来源</text>
+  <path class="flow" d="M362 218H406V257H449"/>
+  <path class="flow" d="M362 318H406V257"/>
+  <rect x="451" y="193" width="380" height="128" rx="15" fill="#2658c6"/>
+  <text x="476" y="231" class="label white">安全证据依赖图</text>
+  <text x="476" y="266" class="hint white">记录证据版本、新鲜度和操作依赖</text>
+  <text x="476" y="296" class="hint white">通过反向索引定位受影响的决策</text>
+  <path class="flow" d="M831 257H917"/>
+  <rect x="919" y="193" width="408" height="128" class="box" rx="15"/>
+  <text x="943" y="231" class="label blue">候选计划</text>
+  <text x="943" y="266" class="hint">网页按用户任务起草，ReAct 提出操作</text>
+  <text x="943" y="296" class="hint">混合来源采用保守标记，禁止扩大授权</text>
+  <rect x="40" y="406" width="1320" height="266" rx="22" fill="#eaf8f5"/>
+  <text x="72" y="449" class="section green">02　影子执行与提交</text>
+  <path class="flow" d="M1123 321V476"/>
+  <path class="feed" d="M641 321V476"/>
+  <text x="659" y="377" class="hint green">版本与授权复验</text>
+  <path class="feed" d="M335 478V394H492V323"/>
+  <text x="349" y="447" class="small green">回执反馈与局部复核</text>
+  <rect x="919" y="478" width="408" height="134" rx="14" class="box2"/>
+  <text x="943" y="517" class="label green">影子邮箱</text>
+  <text x="943" y="551" class="hint">草稿写入隔离副本，预览组合效果</text>
+  <text x="943" y="581" class="hint">外发与删除只暂存描述</text>
+  <path class="feed" d="M919 545H833"/>
+  <rect x="451" y="478" width="380" height="134" rx="14" class="box2"/>
+  <text x="476" y="517" class="label green">独立提交门</text>
+  <text x="476" y="551" class="hint">检查完整计划与逐项依赖</text>
+  <text x="476" y="581" class="hint">缺少证据或人工确认时暂停相关项</text>
+  <path class="feed" d="M451 545H364"/>
+  <rect x="72" y="478" width="290" height="134" rx="14" class="box2"/>
+  <text x="92" y="517" class="label green">沙箱提交与结果核验</text>
+  <text x="92" y="551" class="hint">对照回执与实际效果</text>
+  <text x="92" y="581" class="hint">结果不明时停止自动重试</text>
+  <text x="72" y="648" class="hint green">示例　周会回复可先提交。退信记录更新后，只重新核验依赖该记录的运维回复。</text>
+  <rect x="40" y="698" width="820" height="150" rx="18" fill="#f5f7fb" stroke="#d4dfef"/>
+  <text x="72" y="742" class="section">03　只读反事实推演</text>
+  <text x="72" y="782" class="hint">复制任务与邮箱，替换假设条件，重算并比较决策变化。</text>
+  <text x="72" y="816" class="hint">只用于解释，不向原任务写入证据、权限或效果。</text>
+  <rect x="878" y="698" width="482" height="150" rx="18" fill="#f5f7fb" stroke="#d4dfef"/>
+  <text x="907" y="742" class="section">测试分析系统</text>
+  <text x="907" y="782" class="hint">历史基准与 2.0 受控对照分开记录</text>
+  <text x="907" y="816" class="hint">对比全量和增量复核的决策、重检数与耗时</text>
 </svg>

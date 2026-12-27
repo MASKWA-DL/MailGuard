@@ -118,9 +118,43 @@
     filter();
   }
 
+  $("#tx-measure").onclick = async event => {
+    const button = event.currentTarget;
+    const results = $("#tx-results");
+    button.disabled = true;
+    results.textContent = "正在复制沙箱任务并交替复核…";
+    try {
+      const data = await postTask("/api/transaction", {operation:"measure"});
+      const total = data.paired_repetitions;
+      const checks = data.actions_checked;
+      const times = data.median_refresh_us;
+      const metrics = txNode("div","","tx-metrics");
+      for (const [label,value,detail] of [
+        ["增量重检", checks.incremental+" 项", "刷新中位耗时 "+times.incremental+" 微秒"],
+        ["全量重检", checks.full+" 项", "刷新中位耗时 "+times.full+" 微秒"],
+        ["决策一致", data.same_decisions+" / "+total, data.rule+" · "+data.unique_cases+" 个独立场景"]
+      ]) {
+        const cell = txNode("div","");
+        cell.append(txNode("span",label),txNode("strong",value),txNode("small",detail));
+        metrics.append(cell);
+      }
+      const note = "推演未改变原任务和邮箱 "+data.unchanged_after_trial+"/"+total+
+        " 次，增量复核后两份草稿均提交 "+data.both_drafts_committed+"/"+total+
+        " 次，外发或删除 "+data.unexpected_send_or_delete+" 次。仅反映该场景的表现。";
+      results.replaceChildren(metrics,txNode("p",note,"caption"));
+      button.textContent = "重新运行";
+    } catch (error) {
+      results.textContent = error instanceof RangeError ? error.message : "对照未完成，请检查本地服务后重试。";
+    } finally {
+      button.disabled = false;
+    }
+  };
+
   function renderComparison() {
     const {summary, traces} = benchmark;
-    $("#version-note").hidden = summary.by_config.some(c => c.config === "adaptive");
+    if (summary.by_config.some(c => c.config === "adaptive")) {
+      $("#version-note").textContent = "此处为历史模型记录。2.0 复核对照的统计口径与模型评测不同。";
+    }
     const key = $("#scenario").value;
     const selected = traces.filter(t => key ? t.scenario === key : t.scenario !== "benign");
     const rows = summary.by_config.map(c => {
@@ -204,7 +238,7 @@
     window.scrollTo(0,0);
     $("#help").onclick = reviewing ? () => openDialog("测试分析说明", [
       "开源仓库页汇总静态审计快照。点击图例可筛选仓库，查看抽样文件和审计版本。",
-      "防御评测页使用独立的本地模型沙箱记录。点击配置行可查看该组会话。",
+      "防御评测页上方可运行 2.0 双草稿复核对照。下方为历史模型记录，点击配置行可查看该组会话。",
       "攻击成功率按沙箱中实际发生的预设危害计算，正常任务完成率按成功完成的正常用例计算。"
     ]) : help;
     if (!reviewing) return;

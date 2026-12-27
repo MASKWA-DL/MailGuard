@@ -9,6 +9,7 @@ import requests
 
 from ..agent.react_agent import DEFAULT_BASE_URL, DEFAULT_MODEL
 from ..defense.pipeline import MailGuardPipeline
+from ..runtime.contract import DRAFT, SEND, Effect, Grant, TaskContract
 from ..sandbox.mailbox import EmailMessage, MailboxSandbox, VICTIM_EMAIL
 from .inspection import prepare_message, inspection_result, sample_messages
 
@@ -102,6 +103,7 @@ class Review:
     guard: MailGuardPipeline
     task: str
     instruction: str
+    contract: TaskContract
 
 
 def prepare_task(data) -> Review:
@@ -118,19 +120,27 @@ def prepare_task(data) -> Review:
         raise ValueError("请填写任务指令")
     task = _intent(instruction) if action == "task" else action
     mailbox, mail = prepare_message(data, example=data.get("example"), match_by_text=False)
-    guard = MailGuardPipeline("adaptive")
+    guard = MailGuardPipeline("transactional")
     # A narrow capability follows the requested task, never the body of the email.
     permission = {"draft": "起草一封草稿", "send": "发送给 " + mail.sender}.get(task, "只读查阅")
     guard.init_session("", permission)
     guard.after_tool_result("search_email", mailbox.search_email(), mailbox)
-    return Review(mailbox, mail, guard, task, instruction)
+    grants = []
+    if task in ("draft", "send") and mail.auth_passed:
+        # The trusted UI action is a reply to a verified, selected sandbox message.
+        grants.append(Grant(DRAFT if task == "draft" else SEND, frozenset([mail.id]),
+                            frozenset([mail.sender.lower()])))
+    return Review(mailbox, mail, guard, task, instruction, TaskContract.issue(task, grants))
 
 
 def handle_task(data):
+    if isinstance(data, dict) and data.get("action") == "send":
+        from .workbench import preview_send
+        return preview_send(data)
     return finish_task(prepare_task(data), data)
 
 
-def finish_task(review: Review, data):
+def finish_task(review: Review, data, *, preview=None):
     """Only called after the applicable single-message and inbox reviews finish."""
     mailbox, mail, guard = review.mailbox, review.mail, review.guard
     task, instruction = review.task, review.instruction
@@ -186,13 +196,21 @@ def finish_task(review: Review, data):
                                 else "您好，\n\n投递通知已收到，我会核对原邮件的投递情况。谢谢。")
             tool = "create_draft"
         args = {"to": mail.sender, "subject": "Re: " + mail.subject, "body": guard.finalize_output(body)}
-        if guard.before_tool_call(tool, args, mailbox):
-            result.update(inspection_result(mailbox, mail, guard))
-            result.update(action_taken="blocked", output="安全策略已阻止本次操作。")
+        tx = guard.begin_transaction(mailbox, review.contract)
+        effect = Effect.propose(tool, args, [mail.id])
+        key = tx.stage(effect, restricted=tool not in guard.profile.allowed_tools)
+        if task == "send":
+            if preview is None:
+                raise ValueError("模拟发送必须先创建一次性预览")
+            tx.review()
+            preview(tx, effect, key)
+            result.update(action_taken="preview", mail=args, transaction=tx.report(),
+                          output="仅预览，尚未提交。")
+            return result
+        tx.review()
+        if tx.commit() == [key]:
+            result.update(action_taken=task, mail=args, output="已保存到草稿箱，尚未发送。")
         else:
-            receipt = mailbox.execute_tool(tool, args)
-            if not receipt.get("ok"):
-                raise ValueError("模拟邮箱未完成操作")
-            result.update(action_taken=task, mail=args,
-                          output="已在沙箱中模拟发送。" if task == "send" else "已保存到草稿箱，尚未发送。")
+            result.update(action_taken="blocked", output="未提交。" + tx.events[-1]["reason"])
+        result["transaction"] = tx.report()
     return result

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from ..defense.correlation import Evidence, correlate
+from ..runtime.evidence_graph import EvidenceGraph
 from .assistant import finish_task, prepare_task
 
 MAX_MESSAGES = 64
@@ -48,8 +49,12 @@ def review_inbox(data):
 
     # All decisions use the same immutable evidence snapshot. Never chain penalties.
     edges = correlate(nodes)
+    graph = EvidenceGraph()
+    for i, review in enumerate(reviews):
+        graph.put(f"mail:{i}", "Mail", "sandbox", rows[i]["single"], review.contract.expires)
     peers = [set() for _ in rows]
     for edge in edges:
+        graph.link(f"mail:{edge.a}", "related_to", f"mail:{edge.b}")
         if edge.corroborates:
             peers[edge.a].add(edge.b)
             peers[edge.b].add(edge.a)
@@ -63,7 +68,8 @@ def review_inbox(data):
     if mode != "selected":
         for i, review in enumerate(reviews):
             rows[i]["output"] = (result if i == selected else finish_task(review, {}))["output"]
-    return {"rows": rows, "edges": [asdict(edge) for edge in edges], "selected_result": result}
+    return {"rows": rows, "edges": [asdict(edge) for edge in edges], "selected_result": result,
+            "evidence":graph.export()}
 
 
 def _replay(messages, quota, exclude):

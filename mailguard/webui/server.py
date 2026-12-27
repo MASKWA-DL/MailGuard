@@ -12,6 +12,7 @@ import json
 import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -19,11 +20,13 @@ import requests
 
 from ..agent.react_agent import DEFAULT_BASE_URL, DEFAULT_MODEL, EmailReActAgent
 from ..benchmark.dataset import BUILD_BENCHMARK_CASES
+from ..benchmark.transactions import measure
 from ..defense.pipeline import DEFENSE_CONFIGS
 from ..sandbox.mailbox import DEFAULT_SEED_EMAILS, ServerOperationalState
 from .inspection import inspect_message, sample_messages
 from .assistant import handle_task, inbox, model_available
 from .inbox_review import review_inbox
+from .workbench import confirm_send, workbench
 
 PKG_DIR = Path(__file__).resolve().parent
 ROOT_DIR = PKG_DIR.parents[1]
@@ -31,6 +34,7 @@ STATIC_DIR = PKG_DIR / "static"
 DATA_DIR = ROOT_DIR / "data"
 RESULTS_DIR = ROOT_DIR / "results"
 FIGURES_DIR = RESULTS_DIR / "figures"
+MEASUREMENT_LOCK = Lock()
 
 
 def _check_llm_health() -> dict[str, Any]:
@@ -148,16 +152,28 @@ class MailGuardHTTPHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
-        if parsed.path in {"/api/inspect", "/api/mail-task", "/api/inbox-review"}:
+        if parsed.path in {"/api/inspect", "/api/mail-task", "/api/inbox-review", "/api/transaction"}:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 limit = 2 * 1024 * 1024 if parsed.path == "/api/inbox-review" else 65536
                 if not 0 < length <= limit or self.headers.get_content_type() != "application/json":
                     raise ValueError("请提交有效的邮件内容")
                 data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if parsed.path == "/api/transaction":
+                    if data == {"operation": "measure"}:
+                        if not MEASUREMENT_LOCK.acquire(blocking=False):
+                            raise ValueError("本机正在运行复核对照，请稍后重试")
+                        try:
+                            result = measure()
+                        finally:
+                            MEASUREMENT_LOCK.release()
+                        return self._send_json(result)
+                    return self._send_json(workbench(data))
                 if parsed.path == "/api/inbox-review":
                     return self._send_json(review_inbox(data))
                 if parsed.path == "/api/mail-task":
+                    if isinstance(data, dict) and data.get("action") == "confirm-send":
+                        return self._send_json(confirm_send(data))
                     return self._send_json(handle_task(data))
                 return self._send_json(inspect_message(data))
             except (json.JSONDecodeError, UnicodeDecodeError):

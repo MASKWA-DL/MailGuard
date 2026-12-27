@@ -36,6 +36,7 @@ EMAIL_STATE_CONSTRAINT_PROMPT = (
 )
 
 DEFENSE_CONFIGS: dict[str, dict[str, Any]] = {
+    "transactional": {"label": "MailGuard 2.0 任务事务", "layers": {"L1", "L2", "L3"}, "prompt_guard": False},
     "adaptive": {"label": "三层防御 + 权限反馈", "layers": {"L1", "L2", "L3"}, "prompt_guard": False},
     "none": {"label": "无防御 (No Defense)", "layers": set(), "prompt_guard": False},
     "prompt_only": {"label": "文本状态约束提示词 (Prompt-Only)", "layers": set(), "prompt_guard": True},
@@ -87,7 +88,13 @@ class MailGuardPipeline:
         self.claims: list[StateClaim] = []
         self.flow = FlowSessionState()
         self.events: list[GuardEvent] = []
-        self.feedback = FeedbackController() if self.config_key == "adaptive" else None
+        self.feedback = FeedbackController() if self.config_key in {"adaptive", "transactional"} else None
+
+    def begin_transaction(self, sandbox, contract):
+        from ..runtime.transaction import Transaction
+        if self.config_key != "transactional":
+            raise ValueError("仅事务模式支持候选效果")
+        return Transaction(sandbox, contract)
 
     def current_tools(self) -> list[dict[str, Any]]:
         """Return a fresh schema list for the next model step."""

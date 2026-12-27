@@ -1,5 +1,5 @@
 # 本地大模型推理引擎与 GGUF 权重（通过 python scripts/setup_local_llm.py 一键自动拉取）
-runtime/
+/runtime/
 *.gguf
 *.part
 

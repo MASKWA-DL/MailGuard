@@ -312,10 +312,18 @@ async function processMail(action, instruction="") {
     const response = linked ? await requestReview("selected",{action,instruction,use_model:state.useModel})
                             : await postTask("/api/mail-task",data);
     if (token !== revision) return;
-    const r = linked ? response.selected_result : response;
+    let r = linked ? response.selected_result : response;
     if (linked) rememberReview(response);
     connection(true);
     display(r, source);
+    if (action === "send" && r.action_taken === "preview") {
+      if (r.mail.to !== m.to || r.mail.body !== m.body || r.mail.subject !== m.subject) {
+        throw new RangeError("预览内容与草稿不一致，已暂停模拟发送。");
+      }
+      if (!await confirmPreview(r.mail) || token !== revision) return;
+      r = {...r,...await postTask("/api/mail-task",{action:"confirm-send",id:r.transaction.id})};
+      if (token !== revision) return;
+    }
     const event = $("#verdict").textContent + " · " + $("#loop-state").textContent;
     if (action === "inspect") {
       if (m.lastEvent !== event) {
@@ -333,6 +341,7 @@ async function processMail(action, instruction="") {
       }
       $("#notice").hidden = false;
       $("#notice").textContent = r.output;
+      if (r.transaction) showReceiptButton(r.transaction, $("#notice"));
       return;
     }
     let draftId;
@@ -349,10 +358,12 @@ async function processMail(action, instruction="") {
       if (existing) r.output="已保留此邮件原有的草稿。";
     }
     showOutput(r.output,draftId);
+    if (r.transaction) showReceiptButton(r.transaction);
     $("#instruction").value = "";
   } catch (err) {
     if (token !== revision) return;
-    const message = err instanceof RangeError ? err.message : "暂时无法连接本地服务，请稍后重试。";
+    const message = err instanceof RangeError ? err.message : action === "send" ?
+      "没有收到确认回执。请先人工核实，勿重复提交。" : "暂时无法连接本地服务，请稍后重试。";
     if (!(err instanceof RangeError)) connection(false);
     if (action === "task") showOutput(message);
     else { $("#notice").hidden = false; $("#notice").textContent = message; }
@@ -371,9 +382,22 @@ $("#task").onsubmit = event => {
 for (const button of document.querySelectorAll(".presets button")) {
   button.onclick = () => button.dataset.batch ? processInbox(button.textContent) : processMail("task",button.textContent);
 }
-$("#send-draft").onclick = () => processMail("send");
+$("#send-draft").onclick = () => {
+  if (current()?.folder === "drafts") processMail("send");
+};
+function confirmPreview(mail) {
+  openDialog("确认模拟发送", ["仅在本地沙箱发送给 " + mail.to, mail.subject, mail.body]);
+  return new Promise(resolve => {
+    const button = txNode("button","确认本次模拟发送","primary");
+    let confirmed = false;
+    button.onclick = () => { confirmed = true; dialog.close(); };
+    dialog.addEventListener("close", () => resolve(confirmed), {once:true});
+    $("#explanation").append(button);
+  });
+}
 const dialog = $("#info");
 function openDialog(title, paragraphs) {
+  $("#tx-view").hidden = true;
   $("#relation-view").hidden = true;
   $("#new-mail").hidden = true;
   $("#loop-view").hidden = true;
@@ -467,6 +491,7 @@ checks.forEach((button, index) => {
 $("#help").onclick = () => {
   openDialog("智能邮箱使用帮助", [
   "选择一封来信即可查看安全核验。点击快捷任务或输入要求。默认处理当前邮件，也可以输入“总结收件箱”或“检查收件箱异常”。",
+  "在「任务事务」中可以演示两份草稿分开提交。反事实推演只展示假设结果。刷新退信记录后，系统才会重新核验运维回复。",
   "点击「关联分析」或「检查收件箱」，本标签页将按当前收件箱重新核验每次任务。最多支持 64 封。关联分析只在本机执行，其他邮件不会传给模型。",
   "默认使用本地规则、原文摘录及回复模板。沙箱设置中可启用已运行的本地模型。不可用时自动改用规则。",
   "拟回复只会保存草稿。在草稿箱中修改后可手动模拟发送。没有邮件会发往外部。",
@@ -479,8 +504,8 @@ $("#help").onclick = () => {
     openDialog("系统架构",[]);
     const graph = document.createElement("img");
     graph.id = "architecture";
-    graph.src = "/static/architecture.svg";
-    graph.alt = "单封权限反馈、跨邮件关联复核和只读对照推演";
+    graph.src = "/static/architecture.svg?v=3";
+    graph.alt = "任务契约、证据依赖图、影子邮箱、独立提交门和增量复核闭环";
     const download = document.createElement("a");
     download.href = graph.src;
     download.download = "MailGuard-architecture.svg";

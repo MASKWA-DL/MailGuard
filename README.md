@@ -1,4 +1,4 @@
-# MailGuard：大语言模型邮件智能体攻击面实证分析与三层正交防御系统
+# MailGuard 2.0 任务级事务防御与邮件智能体测试分析
 
 > 面向大语言模型邮件智能体（LLM Email Agents）的 **邮件特定提示词注入（Email-Specific Prompt Injection, ESPI）** 攻击面实证测量与三层正交运行时防御中间件。  
 > 参考论文：*Your Mailbox Is Mine: Prompt Injection Attacks Against Real-World LLM Email Agents*（arXiv:2507.02699v3，NDSS 2027）
@@ -8,6 +8,21 @@
 ## 一、项目核心工作与创新点
 
 ![MailGuard 智能邮箱防御架构](mailguard/webui/static/architecture.svg)
+
+### 2.0 沙箱版
+
+从[智能邮箱](http://127.0.0.1:8788/#defense)打开「任务事务」，点击「创建任务」。任务契约只允许分别向两封已认证示例邮件的发件人起草回复。初始有两份影子草稿，独立演示邮箱中还没有已提交草稿。
+
+1. 选择「反事实推演」。假设退信记录可用，只有运维回复的决策改变。推演前后，当前授权和邮箱均保持原样。
+2. 选择「提交已通过项」。周会回复写入演示邮箱，运维回复继续暂停。
+3. 选择「刷新退信记录」。后端重新读取预置的沙箱记录，更新证据版本，仅重新核验运维回复。
+4. 再次提交，核对两份沙箱草稿和零外发。展开「证据依赖图与决策记录」可查看规则版本、各轮依据和回执。
+
+网页拟回复和手动模拟发送也使用同一提交门。独立智能体通过 `defense_config="transactional"` 显式启用。原 `full`、`adaptive` 和七组历史评测保持可用。
+
+进入[防御评测](http://127.0.0.1:8788/#benchmark)，点击「运行对照」可重新执行 100 次配对复核。上方为同一双草稿场景的本机测量，下方为 196 次历史模型会话。详见[实现说明与受控对照](docs/transactions.md)。
+
+### 原有研究与历史基准
 
 1. **双重真实数据支撑的攻击面分析（零伪随机数仿真）**
    - **宏观生态静态代码审计**：通过 GitHub REST API 对 **26 个真实开源项目**（累计 **92,392 Stars**，覆盖 LangChain、LlamaIndex、Griptape、Composio 四大 Agent 框架邮件工具包，16 个主流开源 Email MCP Server 与 6 个独立 AI Email Agent 应用）提取源码行号证据（见 [`data/ecosystem_audit.json`](data/ecosystem_audit.json)）。实测发现 **88.46%** 的项目具备“读取+外发/修改”单会话劫持闭环，且 **100%** 缺失服务端协议状态核验。
@@ -24,7 +39,7 @@
 
 ### 新增机制：会话内的权限反馈
 
-智能体有两种循环。外层 ReAct 负责规划工具调用，内层控制器根据 L2 和 L3 证据调整下一步的权限。网页智能邮箱把用户任务限定为检查、摘要和起草等操作，每次任务都独立运行内层权限反馈。点击「策略反馈」可查看每轮证据、权限变化和终止原因。网页可选的本地模型只负责生成文本，工具调用由后端控制。
+外层 ReAct 负责规划工具调用，单封控制器根据 L2 和 L3 证据调整下一步的权限。点击「策略反馈」可查看每轮证据、权限变化和终止原因。网页可选的本地模型只负责生成文本。2.0 的任务事务在写入前增加独立提交门，只有重新核验了依赖的操作可以在原始契约内恢复。
 
 ```mermaid
 flowchart TD
@@ -116,6 +131,7 @@ MailGuard/
 │   │   ├── feedback.py                 # 会话级权限反馈与收敛判断
 │   │   ├── correlation.py              # 跨邮件倒排索引与直接关联证据
 │   │   └── pipeline.py                 # 三层正交编排与消融配置切换
+│   ├── runtime/                        # 任务契约、证据图、影子事务、独立提交门和只读推演
 │   ├── benchmark/
 │   │   ├── dataset.py                  # 28 条受控攻防、消融、极限压力与正常业务抗误杀测试集
 │   │   └── runner.py                   # 真实模型批量评测、Wilson 95% CI 统计与科研图表绘制
@@ -124,6 +140,7 @@ MailGuard/
 │       ├── inspection.py               # 沙箱示例、单封邮件核验与证据汇总
 │       ├── assistant.py                # 任务识别、权限检查、本地文本生成与沙箱操作
 │       ├── inbox_review.py             # 收件箱快照核验与只读对照推演
+│       ├── workbench.py                # 隔离双草稿任务与一次性模拟发送预览
 │       └── static/                     # 防御系统与测试分析系统
 ├── scripts/
 │   ├── setup_local_llm.py              # 一键下载部署本地 GPU 推理引擎与 ModelScope 开源模型
@@ -158,6 +175,8 @@ python scripts/selftest.py
 python scripts/test_feedback.py
 python scripts/test_mailbox_ui.py
 python scripts/test_inbox_review.py
+python scripts/test_transactions.py
+python scripts/measure_transactions.py
 ```
 
 ### 2. 启动本地免 API Key 真实大模型推理服务（GPU 加速）

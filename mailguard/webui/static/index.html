@@ -9,9 +9,11 @@
   <link rel="stylesheet" href="/static/analysis.css?v=6">
   <link rel="stylesheet" href="/static/feedback.css?v=3">
   <link rel="stylesheet" href="/static/mailbox.css?v=2">
-  <script src="/static/app.js?v=11" defer></script>
+  <link rel="stylesheet" href="/static/transaction.css?v=3">
+  <script src="/static/app.js?v=14" defer></script>
+  <script src="/static/transaction.js?v=3" defer></script>
   <script src="/static/correlation.js?v=1" defer></script>
-  <script src="/static/analysis.js?v=9" defer></script>
+  <script src="/static/analysis.js?v=11" defer></script>
 </head>
 <body>
   <svg width="0" height="0" class="sprite" aria-hidden="true">
@@ -56,6 +58,7 @@
     <div class="heading">
       <h1>智能邮箱</h1>
       <div class="mail-actions">
+        <button id="transactions" class="outline" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-flow"/></svg>任务事务</button>
         <button id="settings" class="outline"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>沙箱设置</button>
         <button id="receive" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>模拟收信</button>
       </div>
@@ -165,9 +168,19 @@
       <p class="caption" id="audit-note"></p>
     </section>
     <section id="bench" hidden>
+        <div class="report" id="tx-benchmark">
+          <div class="row">
+            <div>
+              <h2>MailGuard 2.0 · 增量复核对照</h2>
+              <p class="caption">同一双草稿任务配对重复 100 次，比较退信记录更新后的重检范围。仅在本机运行，不调用模型。</p>
+            </div>
+            <button class="outline" id="tx-measure">运行对照</button>
+          </div>
+          <div id="tx-results" role="status"></div>
+        </div>
       <div class="report">
-        <div class="row"><h2>防御效果对比</h2><span class="source" id="model"></span></div>
-        <p id="version-note" class="caption">历史基准使用原三层防御，未评测新增的权限反馈和跨邮件关联。</p>
+          <div class="row"><h2>历史模型评测</h2><span class="source" id="model"></span></div>
+        <p id="version-note" class="caption">历史基准使用原三层防御，未评测新增的权限反馈、跨邮件关联和 2.0 事务机制。</p>
         <div id="highlights"></div>
         <div class="row"><h2>防御配置明细</h2>
           <select id="scenario" aria-label="对比场景"><option value="">全部攻击场景</option></select>
@@ -197,6 +210,26 @@
       <button id="close" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div id="explanation"></div>
+    <section id="tx-view" hidden>
+      <div class="tx-contract">
+        <div><strong>分别起草周会和运维回复</strong><small>独立演示沙箱 · 仅授权两份草稿 · 禁止发送</small></div>
+        <span id="tx-meta"></span>
+      </div>
+      <div id="tx-board"></div>
+      <div id="tx-counts"></div>
+      <div id="tx-commands">
+        <button data-op="compare">反事实推演</button>
+        <button data-op="refresh">刷新退信记录</button>
+        <button class="primary" data-op="commit">提交已通过项</button>
+      </div>
+      <div id="tx-notice" role="status"></div>
+      <details id="tx-audit">
+        <summary>证据依赖图与决策记录</summary>
+        <div id="tx-graph"></div>
+        <div id="tx-events"></div>
+      </details>
+      <div class="tx-footer"><span>与首页邮箱隔离，任务有效期 10 分钟。</span><button id="tx-reset">结束演示</button></div>
+    </section>
     <section id="relation-view" hidden>
       <div id="relation-counts"></div>
       <div id="replay" hidden>
