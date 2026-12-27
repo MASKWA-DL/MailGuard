@@ -153,6 +153,14 @@ class MailGuardPipeline:
                 self._review(sandbox, blocked=True)
         return ev
 
+    def apply_corroboration(self, sandbox: MailboxSandbox, source_count: int) -> None:
+        """Reopen a settled single-message review once, without another tool call."""
+        controller = self.feedback
+        if not controller or source_count <= 0 or self.profile.intent_level != "REVIEW_ONLY":
+            return
+        controller.correlated_sources = source_count
+        self._review(sandbox)
+
     def _review(self, sandbox: MailboxSandbox, *, blocked: bool = False,
                 incomplete: set[str] | None = None) -> None:
         """Iterate on guard evidence, never replay a model action."""

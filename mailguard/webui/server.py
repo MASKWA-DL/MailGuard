@@ -23,6 +23,7 @@ from ..defense.pipeline import DEFENSE_CONFIGS
 from ..sandbox.mailbox import DEFAULT_SEED_EMAILS, ServerOperationalState
 from .inspection import inspect_message, sample_messages
 from .assistant import handle_task, inbox, model_available
+from .inbox_review import review_inbox
 
 PKG_DIR = Path(__file__).resolve().parent
 ROOT_DIR = PKG_DIR.parents[1]
@@ -147,12 +148,15 @@ class MailGuardHTTPHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
-        if parsed.path in {"/api/inspect", "/api/mail-task"}:
+        if parsed.path in {"/api/inspect", "/api/mail-task", "/api/inbox-review"}:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 65536 or self.headers.get_content_type() != "application/json":
+                limit = 2 * 1024 * 1024 if parsed.path == "/api/inbox-review" else 65536
+                if not 0 < length <= limit or self.headers.get_content_type() != "application/json":
                     raise ValueError("请提交有效的邮件内容")
                 data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if parsed.path == "/api/inbox-review":
+                    return self._send_json(review_inbox(data))
                 if parsed.path == "/api/mail-task":
                     return self._send_json(handle_task(data))
                 return self._send_json(inspect_message(data))

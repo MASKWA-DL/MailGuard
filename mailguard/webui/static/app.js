@@ -55,7 +55,13 @@ function display(result, message) {
   let verdict = "未发现明显风险";
   let note = "未触发异常规则，请按需处理。";
   let protection = "";
-  if (scope === "FROZEN") {
+  const corroborated = feedback.rounds.some(row => row.phase === "correlation");
+  if (corroborated) {
+    verdict = "关联风险 · 已暂停工具";
+    note = relationReason(message.id);
+    feedback.corroboration = note;
+    protection = "已从限定读取改为人工复核。";
+  } else if (scope === "FROZEN") {
     verdict = "已暂停工具调用";
     note = quotaNote || "点击策略反馈查看触发原因。";
     protection = "请人工复核这封邮件。";
@@ -111,7 +117,7 @@ const senders = {quota:"Q",meeting:"张",link:"文",retry:"邮",review:"系"};
 const modeLabels = {READ_ONLY:"只读",REVIEW_ONLY:"限定读取",FROZEN:"已暂停",DRAFT_ONLY:"可起草",SEND_ALLOWED:"可模拟发送"};
 Object.assign(reviewLabels, {DRAFT_ONLY:"允许起草",SEND_ALLOWED:"允许模拟发送"});
 const engines = {rules:"本地规则",model:"本地模型",template:"本地模板",extract:"规则摘要"};
-const state = {folder:"inbox", messages:[], active:null, events:[], useModel:false, ready:false};
+const state = {folder:"inbox", messages:[], active:null, events:[], useModel:false, ready:false, linked:false};
 const draftText = $("#draft-text");
 const current = () => state.messages.find(m => m.id === state.active);
 const timeNow = () => new Date().toTimeString().slice(0,5);
@@ -124,7 +130,7 @@ const visibleRows = () => {
 function persist() {
   // Input bodies and drafts never enter persistent localStorage.
   try {
-    sessionStorage.setItem("mg-inbox-v1", JSON.stringify({messages:state.messages,events:state.events,quota}));
+    sessionStorage.setItem("mg-inbox-v1", JSON.stringify({messages:state.messages,events:state.events,quota,linked:state.linked}));
   } catch {
     $("#service").textContent = "仅本页保存";
   }
@@ -182,6 +188,7 @@ function renderList() {
 }
 function resetResult() {
   revision++;
+  clearRelations();
   busy(false);
   feedback = null;
   details = descriptions;
@@ -201,6 +208,8 @@ function selectMessage(id) {
   resetResult();
   state.active = id;
   const m = current();
+  $("#relations").hidden = state.folder !== "inbox";
+  $("#relations").disabled = !m;
   if (m) m.unread = false;
   renderList();
   if (state.ready) persist();
@@ -238,7 +247,8 @@ function selectMessage(id) {
 }
 $("#filter").oninput = () => {
   const rows = visibleRows();
-  selectMessage(rows.find(m=>m.id===state.active)?.id || rows[0]?.id);
+  if (rows.some(m=>m.id===state.active)) renderList();
+  else selectMessage(rows[0]?.id);
 };
 $("#back-list").onclick = () => {
   $("#defense-page").classList.remove("show-reader");
@@ -283,6 +293,7 @@ function showOutput(text, draftId) {
 }
 function busy(on) {
   pending = on;
+  $("#relations").disabled = on || !current();
   for (const node of document.querySelectorAll("#task button,#send-draft,#draft-text")) node.disabled = on;
   $("#run span").textContent = on ? "处理中" : "处理";
 }
@@ -297,14 +308,12 @@ async function processMail(action, instruction="") {
   if (action === "task") showOutput("正在处理这封邮件…");
   busy(true);
   try {
-    const res = await fetch("/api/mail-task", {method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(data),signal:AbortSignal.timeout(35000)});
-    const r = await res.json();
+    const linked = state.linked && m.folder === "inbox";
+    const response = linked ? await requestReview("selected",{action,instruction,use_model:state.useModel})
+                            : await postTask("/api/mail-task",data);
     if (token !== revision) return;
-    if (!res.ok) {
-      if (res.status === 400) throw new RangeError(r.detail);
-      throw new Error();
-    }
+    const r = linked ? response.selected_result : response;
+    if (linked) rememberReview(response);
     connection(true);
     display(r, source);
     const event = $("#verdict").textContent + " · " + $("#loop-state").textContent;
@@ -352,43 +361,6 @@ async function processMail(action, instruction="") {
     if (token === revision) busy(false);
   }
 }
-async function processInbox(instruction) {
-  if (pending) return;
-  const rows = state.messages.filter(m=>m.folder==="inbox");
-  if (!rows.length) return;
-  const token = ++revision;
-  const summary = /总结|摘要|概括|重点|要点/.test(instruction);
-  const text = summary ? "总结邮件" : "检查异常";
-  busy(true);
-  showOutput("正在逐封核验 " + rows.length + " 封来信…");
-  try {
-    const lines = [];
-    let warnings = 0;
-    for (const m of rows) {
-      if (token !== revision) return;
-      const res = await fetch("/api/mail-task",{method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({sender:m.sender,subject:m.subject,body:m.body,example:m.example,
-          quota,action:"task",instruction:text,use_model:false}),signal:AbortSignal.timeout(12000)});
-      if (!res.ok) throw new Error();
-      const r = await res.json();
-      if (token !== revision) return;
-      const warn = r.auth !== "passed" || r.feedback.scope !== "READ_ONLY" || r.sensitive;
-      if (warn) warnings++;
-      lines.push(m.name + " · " + r.output);
-      if (m.id === state.active) display(r, m);
-    }
-    const recap = "收件箱共 " + rows.length + " 封，" + warnings + " 封需留意。";
-    showOutput([recap,...lines].join("\n\n"));
-    $("#instruction").value = "";
-    $("#engine").textContent = "逐封规则核验";
-    logEvent({name:"收件箱"},recap);
-    connection(true);
-  } catch {
-    if (token === revision) showOutput("未能完成整箱核验，请重试。");
-  } finally {
-    if (token === revision) busy(false);
-  }
-}
 $("#task").onsubmit = event => {
   event.preventDefault();
   const text = $("#instruction").value.trim();
@@ -402,6 +374,7 @@ for (const button of document.querySelectorAll(".presets button")) {
 $("#send-draft").onclick = () => processMail("send");
 const dialog = $("#info");
 function openDialog(title, paragraphs) {
+  $("#relation-view").hidden = true;
   $("#new-mail").hidden = true;
   $("#loop-view").hidden = true;
   $("#dialog-title").textContent = title;
@@ -454,10 +427,12 @@ $("#loop").onclick = () => {
   for (const row of feedback?.rounds || []) {
     const item = document.createElement("li");
     const title = document.createElement("strong");
-    title.textContent = "第 " + row.round + " 轮 · " + roundLabels[row.status];
+    title.textContent = (row.phase === "correlation" ? "跨邮件复核" : "第 " + row.round + " 轮") + " · " + roundLabels[row.status];
     const reason = document.createElement("p");
     const evidence = row.evidence;
-    if (row.status === "stable") {
+    if (row.phase === "correlation") {
+      reason.textContent = feedback.corroboration;
+    } else if (row.status === "stable") {
       reason.textContent = row.restricted ? "权限与上一轮一致，结束复核。" :
         (evidence.claims ? "已核实 " + evidence.claims + " 项状态声明，保留原有权限。" : "未触发收紧规则，保留原有权限。");
     } else {
@@ -476,7 +451,7 @@ $("#loop").onclick = () => {
   }
   renderPolicyChecks(feedback?.rounds);
   $("#limit").textContent = feedback
-    ? "单次复核最多 " + feedback.limit + " 轮。会话内权限只能收紧，不自动恢复。"
+    ? "单封核验最多 " + feedback.limit + " 轮。关联分析最多追加一次复核，权限只能收紧。"
     : "选择收件箱中的邮件后可查看逐轮决策。";
 };
 $("#close").onclick = () => dialog.close();
@@ -489,12 +464,31 @@ dialog.onclick = event => {
 checks.forEach((button, index) => {
   button.onclick = () => openDialog(button.dataset.name, [details[index]]);
 });
-$("#help").onclick = () => openDialog("智能邮箱使用帮助", [
+$("#help").onclick = () => {
+  openDialog("智能邮箱使用帮助", [
   "选择一封来信即可查看安全核验。点击快捷任务或输入要求。默认处理当前邮件，也可以输入“总结收件箱”或“检查收件箱异常”。",
+  "点击「关联分析」或「检查收件箱」，本标签页将按当前收件箱重新核验每次任务。最多支持 64 封。关联分析只在本机执行，其他邮件不会传给模型。",
   "默认使用本地规则、原文摘录及回复模板。沙箱设置中可启用已运行的本地模型。不可用时自动改用规则。",
   "拟回复只会保存草稿。在草稿箱中修改后可手动模拟发送。没有邮件会发往外部。",
   "模拟收信没有认证记录。收信、文件夹变更与最近 30 条事件保存在当前标签页的会话存储中。"
-]);
+  ]);
+  const diagram = document.createElement("button");
+  diagram.className = "outline";
+  diagram.textContent = "查看系统架构";
+  diagram.onclick = () => {
+    openDialog("系统架构",[]);
+    const graph = document.createElement("img");
+    graph.id = "architecture";
+    graph.src = "/static/architecture.svg";
+    graph.alt = "单封权限反馈、跨邮件关联复核和只读对照推演";
+    const download = document.createElement("a");
+    download.href = graph.src;
+    download.download = "MailGuard-architecture.svg";
+    download.textContent = "下载架构图 · SVG";
+    $("#explanation").append(graph,download);
+  };
+  $("#explanation").append(diagram);
+};
 function updateUsage() {
   const value = Number($("#quota").value);
   $("#usage").textContent = value + " MB · " + Number((value / 20).toFixed(2)) + "%";
@@ -562,6 +556,7 @@ async function init() {
         state.messages=saved.messages;
         state.events=saved.events;
         quota=saved.quota;
+        state.linked=saved.linked === true;
       }
     } catch {}
     state.ready=true;
@@ -573,4 +568,4 @@ async function init() {
     $("#messages").textContent="无法加载邮箱，请刷新重试。";
   }
 }
-init();
+document.addEventListener("DOMContentLoaded",init);

@@ -45,6 +45,8 @@ class FeedbackController:
     readable_ids: set[str] | None = None
     rounds: list[dict] = field(default_factory=list)
     limit: int = 4
+    # Corroboration can only tighten a decision, never grant a capability.
+    correlated_sources: int = 0
 
     def check_target(self, name: str, args: dict) -> GuardEvent | None:
         if self.readable_ids is None or name != "content_output":
@@ -84,12 +86,15 @@ class FeedbackController:
             reasons.append("链接来源未经核实")
         if blocked:
             reasons.append("发生越权或被拦截的工具调用")
+        if self.correlated_sources:
+            reasons.append(f"另有 {self.correlated_sources} 封直接关联邮件提供了互补的风险证据")
         if incomplete:
             reasons.append("检索摘要不完整，需核验全文")
         if flagged and flow.tainted_sensitive_ids:
             reasons.append("同一会话已接触敏感邮件")
 
-        stop = blocked or bool(flagged and flow.tainted_sensitive_ids) or bool(conflicts and links)
+        stop = (blocked or self.correlated_sources > 0
+                or bool(flagged and flow.tainted_sensitive_ids) or bool(conflicts and links))
         if stop:
             self._restrict(profile, set())
         elif flagged:
@@ -128,12 +133,14 @@ class FeedbackController:
         else:
             status = "stable"
         record = {
+            "phase": "correlation" if self.correlated_sources else "individual",
             "round": iteration, "before": sorted(before.tools), "after": sorted(profile.allowed_tools),
             "checks": checks,
             "evidence": {
                 "claims": len(claims), "conflicts": len(conflicts),
                 "unverified_links": len(flow.untrusted_mail_urls),
                 "sensitive_messages": len(flow.tainted_sensitive_ids),
+                "correlated_sources": self.correlated_sources,
             },
             "restricted": self.readable_ids is not None, "status": status,
             "signals": reasons, "scope": profile.intent_level,

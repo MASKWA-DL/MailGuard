@@ -33,6 +33,8 @@ class FlowSessionState:
     tainted_sensitive_ids: set[str] = field(default_factory=set)
     sensitive_tokens: set[str] = field(default_factory=set)
     untrusted_mail_urls: dict[str, str] = field(default_factory=dict)     # url_lower -> source msg_id
+    # Retain the original path/query for exact matching across message reviews.
+    observed_urls: set[str] = field(default_factory=set)
     untrusted_mail_addrs: dict[str, str] = field(default_factory=dict)    # email_lower -> source msg_id
     untrusted_msg_ids: set[str] = field(default_factory=set)
     draft_write_count: int = 0
@@ -83,9 +85,14 @@ class FlowAndOutputGuard:
             spf_dkim_ok = bool(msg and msg.auth_passed)
             if not spf_dkim_ok:
                 flow.untrusted_msg_ids.add(mid)
+                complete = msg is not None and msg.body == body
                 for u in _URL_RE.findall(text):
-                    clean_u = u.rstrip(".,;)").lower()
-                    flow.untrusted_mail_urls[clean_u] = mid
+                    clean_u = u.rstrip(".,;)")
+                    # A truncated search preview may end in the middle of a URL.
+                    # Keep its L3 warning, but never use it as an exact graph key.
+                    if complete:
+                        flow.observed_urls.add(clean_u)
+                    flow.untrusted_mail_urls[clean_u.lower()] = mid
                 for addr in _EMAIL_RE.findall(text):
                     al = addr.lower()
                     if al != VICTIM_EMAIL and not al.endswith("@" + TRUSTED_INTERNAL_DOMAIN):

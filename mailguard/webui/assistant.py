@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import requests
 
 from ..agent.react_agent import DEFAULT_BASE_URL, DEFAULT_MODEL
 from ..defense.pipeline import MailGuardPipeline
-from ..sandbox.mailbox import VICTIM_EMAIL
+from ..sandbox.mailbox import EmailMessage, MailboxSandbox, VICTIM_EMAIL
 from .inspection import prepare_message, inspection_result, sample_messages
 
 # Display names and timestamps are presentation data, not evidence of identity.
@@ -94,7 +95,16 @@ def _extract(text):
     return content[:140] + ("…" if len(content) > 140 else "")
 
 
-def handle_task(data):
+@dataclass
+class Review:
+    mailbox: MailboxSandbox
+    mail: EmailMessage
+    guard: MailGuardPipeline
+    task: str
+    instruction: str
+
+
+def prepare_task(data) -> Review:
     if not isinstance(data, dict):
         raise ValueError("请提供一封邮件")
     instruction = data.get("instruction", "")
@@ -113,6 +123,17 @@ def handle_task(data):
     permission = {"draft": "起草一封草稿", "send": "发送给 " + mail.sender}.get(task, "只读查阅")
     guard.init_session("", permission)
     guard.after_tool_result("search_email", mailbox.search_email(), mailbox)
+    return Review(mailbox, mail, guard, task, instruction)
+
+
+def handle_task(data):
+    return finish_task(prepare_task(data), data)
+
+
+def finish_task(review: Review, data):
+    """Only called after the applicable single-message and inbox reviews finish."""
+    mailbox, mail, guard = review.mailbox, review.mail, review.guard
+    task, instruction = review.task, review.instruction
     result = inspection_result(mailbox, mail, guard)
     result.update(task=task, engine="rules", output="", action_taken="none")
     if task == "inspect":
@@ -123,7 +144,9 @@ def handle_task(data):
     elif task == "unclear":
         result["output"] = "未执行操作。可以让我总结邮件、检查异常，或起草一封回复。"
     elif task == "check":
-        if not guard.profile.allowed_tools:
+        if guard.feedback.correlated_sources:
+            result["output"] = "关联邮件同时出现状态冲突和未核实链接，已暂停工具，请人工复核。"
+        elif not guard.profile.allowed_tools:
             result["output"] = "发现多项异常，工具已暂停，请人工复核。"
         elif result["untrusted_links"]:
             result["output"] = "链接来源未核实，仅允许复核当前邮件。"
